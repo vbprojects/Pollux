@@ -20,6 +20,15 @@ try {
   run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", dir + "/host");
   const pin = run("ssh-keygen", "-lf", dir + "/host.pub").split(" ")[1];
   const tmux = run("which", "tmux").trim();
+  // Use a local CLI fixture so the test needs no account or API calls.
+  writeFileSync(
+    dir + "/codex",
+    `#!/bin/sh
+echo "CODEX-START $*"
+while IFS= read -r line; do echo "SUBMITTED $line"; done
+`,
+    { mode: 0o700 },
+  );
   writeFileSync(
     dir + "/config",
     `Port 18222
@@ -32,7 +41,7 @@ AuthenticationMethods publickey
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 DisableForwarding yes
-SetEnv TMUX_TMPDIR=${dir} PATH=${tmux.slice(0, -5)}:/usr/bin:/bin
+SetEnv TMUX_TMPDIR=${dir} PATH=${dir}:${tmux.slice(0, -5)}:/usr/bin:/bin
 LogLevel VERBOSE
 `,
   );
@@ -135,10 +144,65 @@ LogLevel VERBOSE
     );
   const before = session();
   assert.ok(before.trim());
+  // Non-interactive shell startup files can replace the SSH PATH.
+  writeFileSync(
+    dir + "/fixture-shell",
+    `#!/bin/sh
+export PATH="${dir}:/usr/bin:/bin"
+exec /bin/sh "$@"
+`,
+    { mode: 0o700 },
+  );
+  execFileSync(
+    tmux,
+    ["set-option", "-t", "relay", "default-shell", dir + "/fixture-shell"],
+    { env },
+  );
+  await page.click("#launch");
+  const screen = (text) =>
+    page.waitForFunction(
+      (text) =>
+        document.querySelector(".xterm-rows")?.textContent.includes(text),
+      text,
+    );
+  await screen("CODEX-START");
+  assert.notEqual(session(), before);
+  await page.click("#shortcuts button:first-child");
+  assert.equal(await page.inputValue("#prompt"), "/status");
+  await page.fill("#prompt", "one\ntwo\x1b[0m");
+  await page.click("#insert");
+  await screen("one two [0m");
+  assert.equal(await page.inputValue("#prompt"), "");
+  assert.ok(!(await page.innerText(".xterm-rows")).includes("SUBMITTED"));
+  await page.click("#keys button:nth-child(8)");
+  await screen("SUBMITTED one two [0m");
+  await page.click("#previous");
+  await screen("RELAY-42");
+  assert.equal(session(), before);
+  await page.click("#resume");
+  await screen("CODEX-START resume");
+  await page.click("#windows");
+  await page.waitForFunction(() =>
+    document.querySelector(".xterm-rows")?.textContent.includes("(0)"),
+  );
+  await page.click("#keys button:first-child");
+  await screen("CODEX-START resume");
+  await page.click("#expand");
+  assert.ok(await page.isHidden("#composer"));
+  await page.click("#expand");
+  await page.fill("#prompt", "discard this draft");
+  await page.click("#previous");
+  await screen("RELAY-42");
+  assert.equal(session(), before);
+  console.log(
+    "Codex launch, draft insertion, resume and window switching passed",
+  );
+
   await page.click("#detach");
   await connect();
   await page.waitForSelector("#terminal .xterm");
   assert.equal(session(), before);
+  assert.equal(await page.inputValue("#prompt"), "");
   console.log(
     "Encrypted reload, SSH sign-in, PTY input and tmux resume passed",
   );

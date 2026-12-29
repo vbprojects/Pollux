@@ -106,6 +106,11 @@ async function sign(value, signal) {
 }
 
 function cleanup() {
+  draft.value = "";
+  updateDraft();
+  session.classList.remove("focus");
+  $("#expand").setAttribute("aria-pressed", "false");
+  cancelLaunch();
   operation?.abort();
   operation = null;
   worker?.terminate();
@@ -167,6 +172,7 @@ async function dispatch(event, value, source = state.epoch) {
   try {
     switch (name) {
       case "write":
+        cancelLaunch();
         worker.postMessage({ kind: "input", value });
         return;
       case "display":
@@ -175,6 +181,7 @@ async function dispatch(event, value, source = state.epoch) {
       case "resize":
         session.style.height =
           (window.visualViewport?.height || innerHeight) + "px";
+        session.classList.toggle("short", session.clientHeight < 530);
         fit.fit();
         worker.postMessage({
           kind: "resize",
@@ -331,6 +338,76 @@ form.oninput = () => dispatch("edit");
 form.onsubmit = (e) => {
   e.preventDefault();
   dispatch("connect");
+};
+const draft = $("#prompt"),
+  insert = $("#insert");
+function updateDraft() {
+  insert.disabled = !draft.value.trim();
+}
+draft.oninput = updateDraft;
+let launchWatch, launchTimer;
+function cancelLaunch() {
+  launchWatch?.dispose();
+  launchWatch = null;
+  clearTimeout(launchTimer);
+  $("#launchNotice").hidden = true;
+}
+function openCodex(action) {
+  if (!can("terminal") || launchWatch) return;
+  const epoch = state.epoch;
+  dispatch("input", config.workspace.commandPrompt, epoch);
+  // tmux creates its prompt asynchronously. Sending the command in the
+  // same PTY write can lose it. Cancel on any intervening terminal input.
+  launchWatch = term.onWriteParsed(() => {
+    const buf = term.buffer.active;
+    const line = buf.getLine(buf.baseY + term.rows - 1);
+    if (line?.translateToString(true).trimEnd() !== ":") return;
+    cancelLaunch();
+    dispatch("input", config.workspace[action], epoch);
+  });
+  launchTimer = setTimeout(() => {
+    cancelLaunch();
+    $("#launchNotice").hidden = false;
+  }, 5000);
+}
+for (const action of ["launch", "resume", "windows", "previous"]) {
+  $("#" + action).onclick = () => {
+    if (action === "launch" || action === "resume") openCodex(action);
+    else dispatch("input", config.workspace[action]);
+    term?.focus();
+  };
+}
+for (const command of config.workspace.shortcuts) {
+  const button = document.createElement("button");
+  button.textContent = command;
+  button.onclick = () => {
+    draft.setRangeText(
+      command,
+      draft.selectionStart,
+      draft.selectionEnd,
+      "end",
+    );
+    updateDraft();
+    draft.focus();
+  };
+  $("#shortcuts").append(button);
+}
+insert.onclick = () => {
+  if (!can("terminal") || !term) return;
+  // A pane may be a shell. Never paste control bytes or submit a draft.
+  const text = Array.from(draft.value, (c) =>
+    lean.relay_printable(c.codePointAt(0)) ? c : " ",
+  ).join("");
+  if (!text.trim()) return;
+  term.paste(text);
+  draft.value = "";
+  updateDraft();
+  term.focus();
+};
+$("#expand").onclick = () => {
+  $("#expand").setAttribute("aria-pressed", session.classList.toggle("focus"));
+  dispatch("resize");
+  term?.focus();
 };
 for (const [label, value] of config.keys) {
   const button = document.createElement("button");

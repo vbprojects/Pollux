@@ -213,30 +213,200 @@ textarea {
   background: #10121b;
   display: flex;
   flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0
+    env(safe-area-inset-left);
+  --edge: clamp(10px, 2vw, 24px);
+}
+#session > :not(#terminal) {
+  flex-shrink: 0;
+}
+#session button {
+  gap: 5px;
+  padding: 0 10px;
+  height: 40px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+#session svg {
+  width: 17px;
+  stroke-linecap: round;
 }
 nav {
-  height: 55px;
-  padding: 0 12px;
+  height: 64px;
+  padding: 0 var(--edge);
+  background: #181a26;
+  gap: 7px;
 }
-nav strong {
-  font: 14px monospace;
-  color: #c7b4ff;
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-right: auto;
+  min-width: 0;
+}
+.brand div {
+  min-width: 0;
+}
+.brand strong {
+  font-size: 17px;
+  letter-spacing: -0.4px;
+}
+#session .brand svg {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  background: #322949;
+  color: #c5abff;
+  border: 1px solid #544274;
+  padding: 6px;
+  border-radius: 11px;
+}
+#who {
+  display: block;
+  font: 12px monospace;
+  color: #b9bcd1;
+  margin-top: 3px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#who::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #6de5bc;
+  margin-right: 6px;
+}
+#expand,
+#previous {
+  background: transparent;
+  border-color: transparent;
+  color: #c6c8dc;
+}
+#expand[aria-pressed="true"] {
+  background: #403557;
+  color: #d9c8ff;
+}
+#tools,
+#shortcuts,
+#keys {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+#tools {
+  padding: 9px var(--edge);
+  border-bottom: 1px solid #292c3b;
+}
+#launch,
+#insert {
+  background: #bea5ff;
+  color: #1c1332;
+  border-color: transparent;
 }
 #terminal {
   flex: 1;
   min-height: 0;
-  padding: 4px;
+  padding: 8px var(--edge) 2px;
+}
+#composer {
+  border-top: 1px solid #303142;
+  padding: 3px var(--edge) 0;
+  background: #181a26;
+}
+#shortcuts {
+  gap: 0;
+}
+#shortcuts button {
+  background: none;
+  border: 0;
+  font: 13px monospace;
+  color: #c6afff;
+  padding: 0 8px;
+}
+.draft {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  background: #10121b;
+  border: 1px solid #434457;
+  border-radius: 14px;
+  padding: 7px;
+}
+.draft:focus-within {
+  border-color: #beabff;
+}
+#prompt {
+  margin: 0;
+  font: 16px/1.4 system-ui;
+  padding: 3px 5px;
+  resize: none;
+  border: 0;
+  outline: none;
+  color: #f5f4ff;
+}
+#hint {
+  font-size: 12px;
+  display: block;
+  margin: 6px 2px 0;
 }
 #keys {
+  padding: 7px var(--edge) max(7px, env(safe-area-inset-bottom));
+  background: #181a26;
   gap: 4px;
-  padding: 6px 4px max(6px, env(safe-area-inset-bottom));
-  overflow: auto;
 }
 #keys button {
-  min-width: 42px;
+  min-width: 35px;
   flex: 1;
-  height: 44px;
-  padding: 4px;
+  height: 43px;
+  padding: 0;
+  font: 14px monospace;
+}
+#keys button:last-child {
+  color: #ccbbff;
+  background: #342c4c;
+}
+@media (max-width: 400px) {
+  #session #tools button {
+    padding: 0 7px;
+  }
+  #tools {
+    gap: 4px;
+  }
+  #keys button {
+    min-width: 31px;
+  }
+}
+@media (max-width: 355px) {
+  #tools button:not(#previous) svg {
+    display: none;
+  }
+}
+#session.focus #tools,
+#session.focus #composer {
+  display: none;
+}
+@media (max-height: 530px) {
+  nav {
+    height: 46px;
+  }
+  #session #tools,
+  #session #shortcuts,
+  #hint {
+    display: none;
+  }
+  #composer {
+    padding-top: 5px;
+  }
+  #prompt {
+    height: 40px;
+  }
+  #terminal {
+    padding-top: 2px;
+  }
 }
 @media (max-width: 540px) {
   header {
@@ -279,4 +449,17 @@ nav strong {
 #save {
   flex: 1;
   color: #cfbcff;
+}
+#session.short #tools,
+#session.short #shortcuts,
+#session.short #hint {
+  display: none;
+}
+#session.short #prompt {
+  height: 40px;
+}
+#launchNotice {
+  padding: 5px var(--edge);
+  font-size: 13px;
+  color: #ffc699;
 }

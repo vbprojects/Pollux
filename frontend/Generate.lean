@@ -30,6 +30,13 @@ def keys : List (String × String) := [
   ("Esc","\x1b"),("Tab","\t"),("^C","\x03"),("←","\x1b[D"),("↑","\x1b[A"),
   ("↓","\x1b[B"),("→","\x1b[C"),("↵","\r"),("^B","\x02")]
 
+-- tmux command mode, with the stock Ctrl+B prefix. No user text enters
+-- these commands. Leave failed launches visible until acknowledged.
+def codexWindow (resume : Bool) :=
+  "new-window -c \"#{pane_current_path}\" -n Codex \"codex" ++
+  (if resume then " resume" else "") ++
+  " || { echo 'Check Codex CLI on the host. Press Enter to close.'; read reply; }\"\r"
+
 def sshType := "sk-ecdsa-sha2-nistp256@openssh.com"
 def sessionName := "relay"
 def tmux := "tmux new-session -A -s " ++ sessionName
@@ -51,6 +58,11 @@ def config : Json := json% {
   controls: $(labels Control.ofNat Control.mayCopy.ctorIdx),
   messages: $((List.range (Cmd.forget.ctorIdx+1)).map (message ∘ Cmd.ofNat)),
   storage: $((List.range (Profile.edited.ctorIdx+1)).map (profileLabel ∘ Profile.ofNat)),
+  workspace: {
+    commandPrompt: "\x02:", launch: $(codexWindow false), resume: $(codexWindow true),
+    windows: "\x02w", previous: "\x02l",
+    shortcuts: ["/status", "/diff", "/review", "/model", "/compact"]
+  },
   keys: $(keys), sessionLabel: $(" / tmux · " ++ sessionName), idleMs: 300000,
   vault: {
     name: "relay.profile.v1", domain: "Relay SSH local profile", version: 1,
@@ -68,7 +80,7 @@ def config : Json := json% {
     algorithm:{name:"ECDSA",namedCurve:"P-256"},
     keyHeader: $(sshHeader.toList.map UInt8.toNat), keyLine: $keyLine
   },
-  terminal: {rows:24,cols:80,cursorBlink:true,theme:{background:"#10121b",cursor:"#b99aff"}}
+  terminal: {rows:24,cols:80,cursorBlink:true,theme:{background:"#10121b",cursor:"#b99aff",green:"#72d8af",black:"#181a26",yellow:"#ffd08b",blue:"#91baff",magenta:"#c7a6ff"}}
 }
 
 -- An independent oracle for the compiled module, evaluated by Lean.

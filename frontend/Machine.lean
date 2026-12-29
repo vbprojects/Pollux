@@ -140,6 +140,16 @@ def validPrf (sameId : Bool) (size : UInt32) : Bool := sameId && size == 32
 @[export relay_font]
 def fontSize (width : UInt32) : UInt32 := if width < 600 then 13 else 15
 
+-- Only printable draft text may be pasted. Enter is a separate user action.
+@[export relay_printable]
+def printable (c : UInt32) : Bool :=
+  c ≥ 32 && (c < 127 || c ≥ 160) && c != 8232 && c != 8233
+
+theorem noDraftControls (c : UInt32) (h : printable c = true) :
+    32 ≤ c ∧ (c < 127 ∨ 160 ≤ c) := by
+  simp [printable] at h
+  exact h.1.1
+
 -- Source filters are checked before translating postMessage data into events.
 @[export relay_worker]
 def fromWorker : Event → Bool

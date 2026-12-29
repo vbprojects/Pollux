@@ -46,6 +46,17 @@ RELAY_HOST switches the expected browser origin to exactly https:// followed by 
 5. Choose **Encrypt & save** to remember this profile. Verify with the same security key. Otherwise keep the tab open.
 6. Connect, touch the key and use the relay tmux session. Detach leaves it running. Reconnect and touch the key again to resume. You can start Codex from this terminal if installed.
 
+## Codex workspace
+
+Install the Codex CLI on the SSH host and sign in there. In WSL, install it inside the Linux distribution running tmux. Check that `codex --version` works in the tmux environment. SSH login still attaches to the existing relay session. Nothing launches automatically.
+
+* Change into your project directory in the shell. **New Codex** starts `codex` in a new tmux window at the active pane's directory. **Resume** opens the CLI's conversation picker there with `codex resume`.
+* **Windows** opens the live tmux window tree. Use arrows and Enter to select, or Esc to cancel. The bent arrow returns to the last window. Reconnect to return to a running task after detaching.
+* Type directly in the terminal or draft a prompt using the phone keyboard. Slash shortcuts edit the draft. **Insert** pastes into whichever pane is active, including a shell. Line breaks and control characters become spaces. Check the pane and pasted text before pressing ↵. Relay clears the draft on insertion or disconnect and never saves it to the profile.
+* The expand icon hides the composer and toolbar for more terminal space.
+
+These shortcuts assume tmux's default Ctrl+B bindings and bottom status line. New and Resume wait for the visible tmux colon prompt. This is a UI heuristic on a trusted terminal. Close other menus first. With custom bindings, run `codex` or `codex resume` manually from a shell. The CLI handles its own approvals and account access.
+
 ## Local profile encryption
 
 Choose **Encrypt & save** after registering, or **Save changes** after editing an unlocked profile. Each save or unlock requires WebAuthn PRF and user verification, typically a security key PIN. Unlocking and SSH sign-in are separate operations. **Lock** clears the displayed profile and terminal. Saved profiles lock on reload, on page exit and after five idle minutes on the connection form. Browser timers may be delayed in the background. Detach before locking. Connected sessions stay active until disconnected.

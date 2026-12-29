@@ -20,6 +20,17 @@ npm start
 
 Open http://localhost:8787 on the desktop for a local test. PORT changes the listener port and SSH_PORT changes the target port (default 22). The listener binds to 127.0.0.1 only.
 
+## Codex workspace
+
+Install the Codex CLI on the SSH host and sign in there. In WSL, install it inside the Linux distribution running tmux. Check that `codex --version` works in the tmux environment. SSH login still attaches to the existing relay session. Nothing launches automatically.
+
+* Change into your project directory in the shell. **New Codex** starts `codex` in a new tmux window at the active pane's directory. **Resume** opens the CLI's conversation picker there with `codex resume`.
+* **Windows** opens the live tmux window tree. Use arrows and Enter to select, or Esc to cancel. The bent arrow returns to the last window. Reconnect to return to a running task after detaching.
+* Type directly in the terminal or draft a prompt using the phone keyboard. Slash shortcuts edit the draft. **Insert** pastes into whichever pane is active, including a shell. Line breaks and control characters become spaces. Check the pane and pasted text before pressing ↵. Relay clears the draft on insertion or disconnect and never saves it to the profile.
+* The expand icon hides the composer and toolbar for more terminal space.
+
+These shortcuts assume tmux's default Ctrl+B bindings and bottom status line. New and Resume wait for the visible tmux colon prompt. This is a UI heuristic on a trusted terminal. Close other menus first. With custom bindings, run `codex` or `codex resume` manually from a shell. The CLI handles its own approvals and account access.
+
 ## Use your phone
 
 Choose the final hostname **before registration**. WebAuthn credentials are scoped to the hostname. Use a dedicated, trusted HTTPS hostname with no untrusted subdomains. A raw LAN IP won't work. One option with Tailscale already active on both devices is to run this on the desktop if its private Serve endpoint is unused

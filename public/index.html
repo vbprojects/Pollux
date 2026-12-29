@@ -124,11 +124,77 @@
       <button id="reset">Forget local profile</button>
     </dialog>
     <div id="session" hidden>
-      <nav>
-        <strong>›_ &nbsp; <span id="who"></span></strong
-        ><button id="detach">Detach</button>
+      <nav aria-label="Codex workspace">
+        <div class="brand">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 5l7 7-7 7M12 19h9" />
+          </svg>
+          <div><strong>Codex</strong><span id="who"></span></div>
+        </div>
+        <button
+          id="expand"
+          aria-label="Toggle terminal focus mode"
+          aria-pressed="false"
+          title="Focus mode"
+        >
+          <svg viewBox="0 0 24 24">
+            <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" />
+          </svg>
+        </button>
+        <button id="detach">Detach</button>
       </nav>
+      <div id="tools" role="group" aria-label="tmux windows">
+        <button id="launch" title="Start Codex in a new window">
+          <svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16" /></svg>New Codex
+        </button>
+        <button id="resume" title="Open the Codex session picker">
+          <svg viewBox="0 0 24 24">
+            <path d="M3 4v6h6M4 9a9 9 0 1 1 1 9M12 7v6l4 2" /></svg
+          >Resume
+        </button>
+        <button id="windows">
+          <svg viewBox="0 0 24 24">
+            <rect x="3" y="7" width="14" height="13" rx="2" />
+            <path d="M7 4h13v12" /></svg
+          >Windows
+        </button>
+        <button id="previous" aria-label="Last tmux window" title="Last window">
+          <svg viewBox="0 0 24 24">
+            <path d="M9 4l-6 6 6 6M4 10h11a6 6 0 0 1 6 6v4" />
+          </svg>
+        </button>
+      </div>
+      <div id="launchNotice" role="status" hidden>
+        tmux prompt unavailable. Press Esc and run codex or codex resume in a
+        shell.
+      </div>
       <div id="terminal"></div>
+      <div id="composer">
+        <div
+          id="shortcuts"
+          role="group"
+          aria-label="Draft a Codex command"
+        ></div>
+        <div class="draft">
+          <textarea
+            id="prompt"
+            rows="2"
+            maxlength="8192"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Draft a prompt…"
+            aria-label="Draft for the active terminal"
+            aria-describedby="hint"
+          ></textarea>
+          <button id="insert" disabled>
+            Insert
+            <svg viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></svg>
+          </button>
+        </div>
+        <small id="hint"
+          >Insert into the active pane, then press ↵ to send.</small
+        >
+      </div>
       <div id="keys"></div>
     </div>
   </body>

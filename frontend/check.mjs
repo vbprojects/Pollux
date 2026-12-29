@@ -106,3 +106,6 @@ assert.equal(w.relay_point(33, 2, 10), 0);
 assert.equal(w.relay_record(1, 1, 65536), 1);
 assert.equal(w.relay_record(1, 1, 65537), 0);
 console.log("Lock, cancellation, stale session and SSH ordering checks passed");
+for (let i = 0; i < 256; i++)
+  assert.equal(w.relay_printable(i), Number(i >= 32 && (i < 127 || i >= 160)));
+for (const i of [8232, 8233]) assert.equal(w.relay_printable(i), 0);
