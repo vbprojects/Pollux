@@ -63,3 +63,7 @@ The trust boundary includes Lean's checker and code generation, JSON serializati
 The Origin check is a browser safeguard. It does not authenticate the caller. Continue using a private network with access controls. The proof does not cover denial of service, SSH authentication, the delivered client code or compromise of the host.
 
 [Rattle](https://github.com/anthropics/rattle#security-considerations) was evaluated as an alternative. Its maintainers report known proof gaps and advise against production use. This version retains the Node network adapter.
+
+## Experimental Rattle server
+
+See [rattle/README.md](rattle/README.md) for the standalone, loopback-only HTTP proof of concept. The SSH host described above is unchanged.

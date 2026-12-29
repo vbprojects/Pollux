@@ -1,0 +1,132 @@
+// Experimental HTTP/1.1 origin for Relay. One request per connection.
+#![dialect(Rust)]
+#![targets("x86_64-linux")]
+
+use std::io::{self, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::time::{Duration, Instant};
+
+fn reply(stream: &mut TcpStream, status: &str, mime: &str, body: &[u8], head: bool) -> io::Result<()> {
+    let allow = if status == "405 Method Not Allowed" { "Allow: GET, HEAD\r\n" } else { "" };
+    let headers = format!("HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\nConnection: close\r\n{}Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nContent-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'\r\n\r\n", status, mime, body.len(), allow);
+    stream.write_all(headers.as_bytes())?;
+    if !head {
+        stream.write_all(body)?;
+    }
+    Ok(())
+}
+
+fn asset(path: &str) -> Option<(&'static str, &'static str)> {
+    match path {
+        "/" | "/index.html" => Some(("public/index.html", "text/html")),
+        "/app.js" => Some(("public/app.js", "text/javascript")),
+        "/worker.js" => Some(("public/worker.js", "text/javascript")),
+        "/wasm_exec.js" => Some(("public/wasm_exec.js", "text/javascript")),
+        "/app.css" => Some(("public/app.css", "text/css")),
+        "/style.css" => Some(("public/style.css", "text/css")),
+        "/icon.png" => Some(("public/icon.png", "image/png")),
+        "/small.png" => Some(("public/small.png", "image/png")),
+        "/manifest.webmanifest" => Some(("public/manifest.webmanifest", "application/manifest+json")),
+        "/ssh.wasm" => Some(("public/ssh.wasm", "application/wasm")),
+        _ => None,
+    }
+}
+
+fn bad(stream: &mut TcpStream) -> io::Result<()> {
+    reply(stream, "400 Bad Request", "text/plain", b"", true)
+}
+
+fn route(stream: &mut TcpStream, request: &str) -> io::Result<()> {
+    if request.bytes().any(|b| !(b >= 32 && b <= 126) && b != 13 && b != 10) {
+        return bad(stream);
+    }
+    let mut lines = request.split("\r\n");
+    let first = lines.next().unwrap_or("");
+    if first.contains('\r') || first.contains('\n') { return bad(stream); }
+    let mut words = first.split(' ');
+    let method = words.next().unwrap_or("");
+    let path = words.next().unwrap_or("");
+    if !path.starts_with("/") || words.next() != Some("HTTP/1.1") || words.next().is_some() {
+        return bad(stream);
+    }
+    let mut host = false;
+    for line in lines {
+        if line.contains('\r') || line.contains('\n') { return bad(stream); }
+        let (name, value) = match line.split_once(':') {
+            Some(pair) => pair,
+            None => return bad(stream),
+        };
+        if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+            return bad(stream);
+        }
+        if name.eq_ignore_ascii_case("host") {
+            if host || (value.trim() != "127.0.0.1:8790" && value.trim() != "localhost:8790") {
+                return bad(stream);
+            }
+            host = true;
+        }
+        if name.eq_ignore_ascii_case("transfer-encoding") || name.eq_ignore_ascii_case("content-length") {
+            return bad(stream);
+        }
+    }
+    if !host { return bad(stream); }
+    let head = method == "HEAD";
+    if method != "GET" && !head {
+        return reply(stream, "405 Method Not Allowed", "text/plain", b"", true);
+    }
+    if path == "/health" {
+        return reply(stream, "200 OK", "application/json", b"{\"status\":\"ok\"}\n", head);
+    }
+    if path == "/ssh" {
+        return reply(stream, "501 Not Implemented", "text/plain", b"Static server only\n", head);
+    }
+    match asset(path) {
+        Some((file, mime)) => match std::fs::read(file) {
+            Ok(data) => reply(stream, "200 OK", mime, &data, head),
+            Err(_) => reply(stream, "500 Internal Server Error", "text/plain", b"", true),
+        },
+        None => reply(stream, "404 Not Found", "text/plain", b"Not found\n", head),
+    }
+}
+
+// Exclusive end of the next read. Even an arbitrary cursor cannot make
+// this function select an offset beyond the header buffer.
+#[total]
+fn read_end(used: usize) -> usize
+    ensures { result ≤ 8192 }
+    ensures { used < 8192 → used < result }
+{
+    if used < 7168 { used + 1024 } else { 8192 }
+}
+
+fn serve(mut stream: TcpStream) -> io::Result<()> {
+    let limit = Duration::from_secs(3);
+    stream.set_write_timeout(Some(limit))?;
+    let start = Instant::now();
+    let mut buffer = [0u8; 8192];
+    let mut used = 0usize;
+    while used < buffer.len() {
+        let elapsed = start.elapsed();
+        if elapsed >= limit { return Ok(()); }
+        stream.set_read_timeout(Some(limit - elapsed))?;
+        let n = stream.read(&mut buffer[used..read_end(used)])?;
+        if n == 0 { return Ok(()); }
+        used += n;
+        let data = &buffer[..used];
+        if data.ends_with(b"\r\n\r\n") {
+            return match std::str::from_utf8(&data[..used-4]) {
+                Ok(text) => route(&mut stream, text),
+                Err(_) => bad(&mut stream),
+            };
+        }
+    }
+    reply(&mut stream, "431 Request Header Fields Too Large", "text/plain", b"", true)
+}
+
+fn main() -> io::Result<()> {
+    let listener = TcpListener::bind("127.0.0.1:8790")?;
+    loop {
+        let (stream, _) = listener.accept()?;
+        let _ = serve(stream);
+    }
+}
