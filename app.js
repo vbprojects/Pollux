@@ -1,3 +1,4 @@
+import { vaultName, loadLegacy, forgetLegacy, seal, unseal } from "./vault.js";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -15,31 +16,168 @@ const base64 = (data) => btoa(String.fromCharCode(...new Uint8Array(data)));
 const bytes = (str) => Uint8Array.from(atob(str), (ch) => ch.charCodeAt(0));
 const random = () => crypto.getRandomValues(new Uint8Array(32));
 const rpId = location.hostname;
-let credential = JSON.parse(localStorage.getItem("credential"));
-let worker,
-  term,
-  fit,
-  active = false;
-user.value = localStorage.user || "";
-pin.value = localStorage.pin || "";
+let credential, worker, term, fit, saved, pending, idle;
+let active = false,
+  legacy = false;
+const form = $("form");
+const save = $("#save"),
+  unlock = $("#unlock"),
+  lock = $("#lock");
 $("#help").onclick = () => guide.showModal();
 $("#close").onclick = () => guide.close();
 $("#reset").onclick = () => {
   if (
-    confirm("Forget the local key handle? You will need to register again.")
-  ) {
-    localStorage.removeItem("credential");
-    location.reload();
-  }
+    !confirm(
+      "Forget this browser’s Relay profile? You will need to register again. This does not revoke SSH access.",
+    )
+  )
+    return;
+  pending?.abort();
+  forgetLegacy();
+  localStorage.removeItem(vaultName);
+  location.reload();
 };
+
 function registered(show) {
   $("#label").textContent = "Registered · WebAuthn";
   register.textContent = "Public key";
   $("#pub").value = credential.key;
   $("aside").hidden = !show;
+  $("#vault").hidden = false;
+  lock.hidden = !saved;
+  form.hidden = false;
+  $("#locked").hidden = true;
+  $("#subtitle").textContent = "Open a secure SSH terminal with tmux.";
+  $("#storage").textContent = legacy
+    ? "Older profile stored in plaintext. Encrypt it or use Setup guide to forget it."
+    : saved
+      ? "Encrypted on this device · WebAuthn PRF"
+      : "This tab only. Save with a PRF-capable security key.";
+  save.textContent = saved ? "Save changes" : "Encrypt & save";
+  save.disabled = !!saved;
   connect.disabled = false;
+  resetIdle();
 }
-if (credential) registered(false);
+
+function restore(profile) {
+  credential = profile.credential;
+  user.value = profile.user;
+  pin.value = profile.pin;
+  registered(false);
+}
+
+function resetIdle() {
+  clearTimeout(idle);
+  if (saved && credential && !worker && !pending)
+    idle = setTimeout(lockProfile, 300000);
+}
+
+function lockProfile() {
+  pending?.abort();
+  clearTimeout(idle);
+  worker?.terminate();
+  worker = null;
+  active = false;
+  term?.dispose();
+  term = fit = credential = null;
+  $("#terminal").replaceChildren();
+  $("#who").textContent = $("#pub").value = user.value = pin.value = "";
+  session.hidden = form.hidden = $("aside").hidden = connect.disabled = true;
+  $("#locked").hidden = false;
+  $("#subtitle").textContent = "Your saved profile is locked on this device.";
+  status("");
+}
+lock.onclick = lockProfile;
+for (const event of ["pointerdown", "keydown", "input"])
+  document.addEventListener(event, resetIdle);
+window.addEventListener("pagehide", () => {
+  if (saved) lockProfile();
+});
+window.addEventListener("storage", (e) => {
+  if (e.key === vaultName || e.key === null) {
+    lockProfile();
+    location.reload();
+  }
+});
+form.oninput = () => {
+  if (saved && !pending) {
+    save.disabled = false;
+    $("#storage").textContent = "Changes are in memory until you save.";
+  }
+};
+
+try {
+  saved = localStorage.getItem(vaultName);
+  if (saved !== null) {
+    lockProfile();
+  } else {
+    const previous = loadLegacy();
+    legacy = !!previous;
+    if (previous) restore(previous);
+    else form.hidden = false;
+  }
+} catch {
+  status(
+    "Cannot read this browser’s storage. Check site permissions or forget the local profile in Setup guide.",
+  );
+}
+
+async function accessProfile(opening) {
+  if (pending || worker) return;
+  if (!opening && !form.reportValidity()) return;
+  const operation = (pending = new AbortController());
+  const profile = { credential, user: user.value.trim(), pin: pin.value };
+  unlock.disabled =
+    save.disabled =
+    connect.disabled =
+    user.disabled =
+    pin.disabled =
+      true;
+  clearTimeout(idle);
+  status("Verify with your security key for local storage.");
+  try {
+    const result = opening
+      ? await unseal(saved, operation.signal)
+      : await seal(profile, operation.signal);
+    operation.signal.throwIfAborted();
+    if (localStorage.getItem(vaultName) !== saved)
+      throw Error("The saved profile changed. Reload before continuing.");
+    if (opening) {
+      restore(result);
+      status("");
+    } else {
+      // Replace the old version only after WebAuthn and encryption succeed.
+      localStorage.setItem(vaultName, result);
+      saved = result;
+      forgetLegacy();
+      legacy = false;
+      registered(!$("aside").hidden);
+      status("Profile encrypted. Use Lock when you step away.");
+    }
+  } catch (e) {
+    if (operation.signal.aborted) return;
+    const reason =
+      e.name === "NotAllowedError"
+        ? "Verification cancelled or unavailable. PRF requires a compatible key, browser and PIN or biometric verification."
+        : e.name === "OperationError" ||
+            e.name === "SyntaxError" ||
+            e.name === "InvalidCharacterError"
+          ? "Cannot authenticate this profile. Check the key and stored data."
+          : e.message;
+    status(
+      reason +
+        (opening ? " Profile remains locked." : " Profile was not saved."),
+    );
+    save.disabled = false;
+  } finally {
+    pending = null;
+    unlock.disabled = user.disabled = pin.disabled = false;
+    connect.disabled = !credential;
+    resetIdle();
+  }
+}
+save.onclick = () => accessProfile(false);
+unlock.onclick = () => accessProfile(true);
 $("#copy").onclick = async () => {
   await navigator.clipboard.writeText(credential.key);
   $("#copy").textContent = "Copied";
@@ -66,10 +204,11 @@ register.onclick = async () => {
         rp: { id: rpId, name: "Relay" },
         user: {
           id: random(),
-          name: user.value || "desktop",
+          name: "Relay SSH",
           displayName: "Relay SSH",
         },
         challenge: random(),
+        extensions: { prf: {} },
         pubKeyCredParams: [{ type: "public-key", alg: -7 }],
         authenticatorSelection: {
           authenticatorAttachment: "cross-platform",
@@ -99,9 +238,14 @@ register.onclick = async () => {
         " relay@" +
         rpId,
     };
-    localStorage.credential = JSON.stringify(entry);
+
     credential = entry;
     registered(true);
+    if (result.getClientExtensionResults().prf?.enabled === false) {
+      $("#storage").textContent =
+        "PRF unavailable for this registration. Keep this tab open to reuse it.";
+      save.disabled = true;
+    }
     status("Install the public key on your desktop before connecting.");
   } catch (e) {
     status(e.message);
@@ -115,6 +259,7 @@ function disconnect(reason) {
   active = false;
   session.hidden = true;
   connect.disabled = !credential;
+  resetIdle();
   status(reason);
 }
 function resize() {
@@ -151,9 +296,10 @@ for (const [label, value] of Object.entries({
 }
 $("form").onsubmit = (e) => {
   e.preventDefault();
-  if (!credential || worker) return;
-  localStorage.user = user.value.trim();
-  localStorage.pin = pin.value;
+  if (!credential || worker || pending) return;
+  clearTimeout(idle);
+  const username = user.value.trim(),
+    fingerprint = pin.value;
   connect.disabled = true;
   $("aside").hidden = true;
   status("Checking desktop identity…");
@@ -167,7 +313,7 @@ $("form").onsubmit = (e) => {
   term.loadAddon(fit);
   term.onData(input);
   const w = (worker = new Worker("/worker.js"));
-  w.onerror = () => disconnect("Unable to start SSH worker.");
+  w.onerror = () => w === worker && disconnect("Unable to start SSH worker.");
   w.onmessage = async ({ data: { kind, value } }) => {
     if (w !== worker) return;
     switch (kind) {
@@ -175,8 +321,8 @@ $("form").onsubmit = (e) => {
         w.postMessage({
           kind: "start",
           key: credential.key,
-          user: localStorage.user,
-          pin: pin.value,
+          user: username,
+          pin: fingerprint,
           url: location.origin.replace(/^http/, "ws") + "/ssh",
           rows: 24,
           cols: 80,
@@ -210,7 +356,7 @@ $("form").onsubmit = (e) => {
         status("");
         active = true;
         session.hidden = false;
-        $("#who").textContent = localStorage.user + " / tmux · relay";
+        $("#who").textContent = username + " / tmux · relay";
         term.open($("#terminal"));
         resize();
         term.focus();

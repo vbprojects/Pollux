@@ -54,13 +54,20 @@ LogLevel VERBOSE
   page.on("pageerror", console.error);
   const cd = await page.context().newCDPSession(page);
   await cd.send("WebAuthn.enable");
-  await cd.send("WebAuthn.addVirtualAuthenticator", {
-    options: {
-      protocol: "ctap2",
-      transport: "usb",
-      automaticPresenceSimulation: true,
+  const { authenticatorId } = await cd.send(
+    "WebAuthn.addVirtualAuthenticator",
+    {
+      options: {
+        protocol: "ctap2",
+        ctap2Version: "ctap2_1",
+        hasPrf: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        transport: "usb",
+        automaticPresenceSimulation: true,
+      },
     },
-  });
+  );
   await page.goto(env.ORIGIN);
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth),
@@ -86,6 +93,34 @@ LogLevel VERBOSE
   };
   assert.match(await connect(), /fingerprint mismatch/);
   await page.fill("#pin", pin);
+  const keyLine = await page.inputValue("#pub");
+  const vaultName = "relay.profile.v1";
+  const save = async () => {
+    await page.click("#save");
+    await page.waitForFunction(() => !document.querySelector("#user").disabled);
+    return page.evaluate(
+      (name) => JSON.parse(localStorage.getItem(name)),
+      vaultName,
+    );
+  };
+  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  const initial = await save();
+  assert.deepEqual(Object.keys(initial).sort(), [
+    "ciphertext",
+    "id",
+    "iv",
+    "salt",
+    "v",
+  ]);
+  assert.ok(!JSON.stringify(initial).includes(pin));
+  assert.ok(!JSON.stringify(initial).includes(keyLine));
+  await page.reload();
+  await page.waitForSelector("#unlock");
+  assert.equal(await page.inputValue("#pin"), "");
+  await page.click("#unlock");
+  await page.waitForSelector("#connect");
+  assert.equal(await page.inputValue("#pin"), pin);
+  assert.equal(await page.inputValue("#user"), userInfo().username);
   assert.equal(await connect(), "");
   await page.keyboard.type("echo RELAY-$((21*2))");
   await page.keyboard.press("Enter");
@@ -104,7 +139,87 @@ LogLevel VERBOSE
   await connect();
   await page.waitForSelector("#terminal .xterm");
   assert.equal(session(), before);
-  console.log("SSH sign-in, PTY input and tmux resume passed");
+  console.log(
+    "Encrypted reload, SSH sign-in, PTY input and tmux resume passed",
+  );
+  await page.click("#detach");
+  await page.fill("#user", "new-profile-name");
+  const updated = await save();
+  assert.notEqual(initial.iv, updated.iv);
+  assert.notEqual(initial.salt, updated.salt);
+  assert.ok(!JSON.stringify(updated).includes("new-profile-name"));
+  await page.click("#lock");
+  for (const field of ["#user", "#pin", "#pub"])
+    assert.equal(await page.inputValue(field), "");
+  await page.click("#unlock");
+  await page.waitForSelector("#user");
+  assert.equal(await page.inputValue("#user"), "new-profile-name");
+
+  // Simulate an older Relay profile containing a credential with PRF support.
+  await page.evaluate(
+    ({ id, key, pin }) => {
+      localStorage.clear();
+      localStorage.credential = JSON.stringify({ id, key });
+      localStorage.pin = pin;
+      localStorage.user = "legacy-profile";
+    },
+    { id: updated.id, key: keyLine, pin },
+  );
+  await page.reload();
+  assert.match(await page.innerText("#storage"), /plaintext/);
+  const migrated = await save();
+  assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), [
+    vaultName,
+  ]);
+  await page.reload();
+  await page.click("#unlock");
+  await page.waitForSelector("#user");
+  assert.equal(await page.inputValue("#user"), "legacy-profile");
+
+  // Change the ciphertext without changing the key or salt.
+  await page.evaluate((name) => {
+    const record = JSON.parse(localStorage.getItem(name));
+    record.ciphertext =
+      (record.ciphertext.startsWith("A") ? "B" : "A") +
+      record.ciphertext.slice(1);
+    localStorage.setItem(name, JSON.stringify(record));
+  }, vaultName);
+  await page.reload();
+  await page.click("#unlock");
+  await page.waitForFunction(() => !document.querySelector("#unlock").disabled);
+  assert.match(await page.innerText("#status"), /remains locked/);
+  assert.equal(await page.inputValue("#user"), "");
+  assert.ok(await page.isHidden("form"));
+  assert.notEqual(
+    migrated.ciphertext,
+    await page.evaluate(
+      (name) => JSON.parse(localStorage.getItem(name)).ciphertext,
+      vaultName,
+    ),
+  );
+  page.once("dialog", (d) => d.accept());
+  await page.click("#help");
+  await page.click("#reset");
+  await page.waitForSelector("#register");
+  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await cd.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
+  await cd.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      transport: "usb",
+      automaticPresenceSimulation: true,
+    },
+  });
+  await page.fill("#user", "session-only");
+  await page.fill("#pin", pin);
+  await page.click("#register");
+  await page.waitForSelector("#pub");
+  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  assert.ok(await page.isDisabled("#save"));
+  assert.ok(await page.isEnabled("#connect"));
+  console.log(
+    "Re-save, lock, migration, tamper rejection, reset and no-PRF checks passed",
+  );
 } finally {
   await browser?.close();
   daemon?.kill();

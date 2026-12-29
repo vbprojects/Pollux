@@ -259,3 +259,24 @@ nav strong {
     font-size: 11px;
   }
 }
+[hidden] {
+  display: none !important;
+}
+#locked {
+  margin-top: 24px;
+}
+#vault {
+  margin: 18px 0;
+}
+#storage {
+  font-size: 13px;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+#save {
+  flex: 1;
+  color: #cfbcff;
+}

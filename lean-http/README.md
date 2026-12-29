@@ -37,11 +37,22 @@ RELAY_HOST switches the expected browser origin to exactly https:// followed by 
 
 1. Open the final URL on the device that will use Relay. Install to the home screen before enrolling if desired. Browser storage may be isolated by install or profile.
 2. Enter your desktop username and only the SHA256:… field from the trusted desktop command above.
-3. Select Register key and choose your physical Titan via USB or NFC. This creates a new ES256 WebAuthn credential. Existing ssh-keygen handles cannot be imported. The app requests presence and does not enforce a PIN or verify manufacturer attestation.
+3. Select Register key and choose your physical Titan via USB or NFC. This creates a new ES256 WebAuthn credential. Existing ssh-keygen handles cannot be imported. SSH requests user presence. Relay does not verify manufacturer attestation.
 4. Copy the entire generated line through a trusted channel and append it to your own ~/.ssh/authorized_keys on the desktop. Preserve all key options. Use mode 700 for ~/.ssh and 600 for authorized_keys. Keep your existing recovery login.
-5. Connect, touch the key and use the relay tmux session. Detach leaves it running. Reconnect and touch the key again to resume. You can start Codex from this terminal if installed.
+5. Choose **Encrypt & save** to remember this profile. Verify with the same security key. Otherwise keep the tab open.
+6. Connect, touch the key and use the relay tmux session. Detach leaves it running. Reconnect and touch the key again to resume. You can start Codex from this terminal if installed.
 
-The browser stores the public key, handle, username and fingerprint locally. Changing hostname or clearing storage requires re-enrollment. Remove obsolete authorized_keys lines to revoke access. The forced tmux command still grants a full user shell.
+## Local profile encryption
+
+Choose **Encrypt & save** after registering, or **Save changes** after editing an unlocked profile. Each save or unlock requires WebAuthn PRF and user verification, typically a security key PIN. Unlocking and SSH sign-in are separate operations. **Lock** clears the displayed profile and terminal. Saved profiles lock on reload, on page exit and after five idle minutes on the connection form. Browser timers may be delayed in the background. Detach before locking. Connected sessions stay active until disconnected.
+
+Relay uses the PRF result with HKDF-SHA-256 to derive a non-exportable AES-256-GCM key in Web Crypto. Each save generates a fresh 32-byte salt and 12-byte IV. The version, origin, credential ID and salt are bound to the encrypted record. The username, SSH fingerprint and OpenSSH public key line are encrypted. The storage entry `relay.profile.v1` leaves only version, credential ID, salt, IV and authenticated ciphertext visible. The credential ID selects the key at unlock. The PRF result and encryption key are never saved or sent to the SSH worker or server. The signing private key stays on the authenticator.
+
+**Upgrading an older profile:** Open the same browser and origin. Existing plaintext data remains until you encrypt it successfully or choose **Setup guide → Forget local profile**. Check the fingerprint against the desktop before migrating. If the existing credential lacks PRF, a new registration may be needed. Old backups and browser history are outside Relay's control.
+
+Without a compatible browser and authenticator, new profiles are session-only. Closing the tab or reloading an unsaved registration requires enrolling again. Keep a separate recovery login. Losing the key, changing origin, clearing storage or losing the encrypted profile can require re-enrollment. Remove obsolete authorized_keys lines on the desktop to revoke access. Forgetting a local profile does not revoke it.
+
+Encryption protects a stored profile copied from the browser. It cannot protect an unlocked session, prevent rollback to an older valid record, or defend against malicious code served from the trusted origin. A terminal in tmux grants a full user shell. PRF support varies by browser, platform and key model. Virtual-key testing does not establish physical Titan compatibility.
 
 ## Rebuild and test
 
@@ -55,7 +66,7 @@ python3 lean-http/test.py
 
 The build checks the Lean source, emits Server.c, compiles handshake.c and links the executable with leanc. Only a candidate passing the tests is installed. Edit Server.lean and handshake.c to change the host. The tests use policy.json as an asset fixture only. They use a temporary local TCP listener instead of your SSH daemon. In a Git checkout use the ZIP's public directory or build the frontend separately.
 
-The repository additionally has an optional developer browser test using Playwright and a virtual USB key. With the repository's test dependencies installed, run `RELAY_NATIVE=./lean-http/relay-http node test.mjs` from the repository root. It starts a temporary sshd and tmux server under the test user, checks wrong-fingerprint rejection, terminal I/O and pane continuity. Node is only the browser test driver.
+The repository additionally has an optional developer browser test using Playwright and a virtual USB key. With the repository's test dependencies installed, run `RELAY_NATIVE=./lean-http/relay-http node test.mjs` from the repository root. It starts a temporary sshd and tmux server under the test user, checks encrypted persistence and migration, tamper rejection, no-PRF behavior, wrong-fingerprint rejection, terminal I/O and pane continuity. Node is only the browser test driver.
 
 ## Verification scope
 

@@ -6,7 +6,7 @@ A single-desktop SSH terminal for a modern mobile browser. The Go WebAssembly wo
 
 ## Try the prebuilt ZIP
 
-Use a trusted Linux desktop, Node 22 or newer, tmux on the non-interactive shell PATH and a running OpenSSH server with ECDSA-SK and WebAuthn signature support. Use a regular, non-root account. Choose a test account first. The WebAuthn credential must support ES256 and user presence. The app does not require a PIN or verify Titan brand attestation.
+Use a trusted Linux desktop, Node 22 or newer, tmux on the non-interactive shell PATH and a running OpenSSH server with ECDSA-SK and WebAuthn signature support. Use a regular, non-root account. Choose a test account first. The WebAuthn credential must support ES256 and user presence. Encrypted profile storage additionally requires WebAuthn PRF and user verification. The app does not verify Titan brand attestation.
 
 From the extracted relay directory run
 
@@ -38,9 +38,10 @@ Alternatively use a private TLS reverse proxy that preserves Origin and forwards
 2. Enter the desktop username and only the SHA256:… field from the desktop command above. Verify this locally.
 3. Select Register key and choose your physical Titan via USB or NFC. This creates a fresh WebAuthn credential. Existing ssh-keygen key handles are not imported.
 4. Copy the complete generated line to the desktop via a trusted channel. Append it as one line to that user's ~/.ssh/authorized_keys without overwriting existing entries. Use mode 700 for ~/.ssh and 600 for authorized_keys. Preserve all options including the loopback restriction and forced tmux command.
-5. Connect and touch the Titan. The session is named relay. Detach closes the connection and leaves tmux running. Reconnect with another touch. Exiting the last shell ends the session. The touch strip scrolls horizontally. ^B is the default tmux prefix.
+5. Choose **Encrypt & save** to persist the profile. Use the same key to unlock it after reload.
+6. Connect and touch the Titan. The session is named relay. Detach closes the connection and leaves tmux running. Reconnect with another touch. Exiting the last shell ends the session. The touch strip scrolls horizontally. ^B is the default tmux prefix.
 
-The browser stores the credential handle, public key, username and host fingerprint locally. The signing key stays on the authenticator. Clearing storage or switching browser profiles requires re-enrollment in this prototype. Remove old authorized_keys lines to revoke access. A tmux shell gives full access as the desktop user. The forced command is not a sandbox. Keep a separate recovery login.
+Relay encrypts saved profiles using WebAuthn PRF and AES-256-GCM. With no PRF support, new registrations stay in memory only. Existing plaintext records remain until successful migration or manual removal. See [local storage and recovery](lean-http/README.md#local-profile-encryption). The signing key stays on the authenticator. Clearing storage or switching browser profiles requires re-enrollment in this prototype. Remove old authorized_keys lines to revoke access. A tmux shell gives full access as the desktop user. The forced command is not a sandbox. Keep a separate recovery login.
 
 ## Build and test from source
 

@@ -32,11 +32,16 @@
         <article>
           <h1>Connect to desktop</h1>
           <p id="subtitle">Open a secure SSH terminal with tmux.</p>
-          <form>
+          <div id="locked" hidden>
+            <button class="primary" id="unlock">
+              Unlock with security key
+            </button>
+          </div>
+          <form autocomplete="off" hidden>
             <label for="user">SSH username</label>
             <input
               id="user"
-              autocomplete="username"
+              autocomplete="off"
               autocapitalize="none"
               spellcheck="false"
               placeholder="e.g. alex"
@@ -67,6 +72,13 @@
               ><textarea id="pub" readonly rows="3"></textarea
               ><button type="button" id="copy">Copy public key</button>
             </aside>
+            <div id="vault" hidden>
+              <small id="storage"></small>
+              <div class="actions">
+                <button type="button" id="save">Encrypt &amp; save</button>
+                <button type="button" id="lock" hidden>Lock</button>
+              </div>
+            </div>
             <button id="connect" class="primary" disabled>
               <b>›_</b> Connect
             </button>
@@ -96,6 +108,12 @@
           private.
         </li>
         <li>
+          Choose Encrypt &amp; save to remember this profile on this device.
+          Verify with the same key. Unlocking a profile and signing in to SSH
+          are separate prompts. Without PRF support, use this tab without
+          saving.
+        </li>
+        <li>
           Connect and touch your key. Detach to leave the session running.
         </li>
       </ol>
@@ -103,7 +121,7 @@
         Use a dedicated, trusted domain. Removing the local registration does
         not revoke SSH access. Remove the line on your desktop to revoke it.
       </p>
-      <button id="reset">Forget local registration</button>
+      <button id="reset">Forget local profile</button>
     </dialog>
     <div id="session" hidden>
       <nav>
