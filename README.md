@@ -67,3 +67,7 @@ The Origin check is a browser safeguard. It does not authenticate the caller. Co
 ## Experimental Rattle server
 
 See [rattle/README.md](rattle/README.md) for the standalone, loopback-only HTTP proof of concept. The SSH host described above is unchanged.
+
+## Native Lean HTTP experiment
+
+[Lean HTTP](lean-http/README.md) compiles the server to C and links a native executable. It serves the PWA and a health endpoint without Node.js. It does not provide the SSH bridge.
