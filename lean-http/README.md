@@ -1,6 +1,6 @@
 # Relay native SSH bridge
 
-Relay serves the PWA and forwards its binary WebSocket to OpenSSH. The browser runs SSH in WASM, checks the host fingerprint and asks your security key to sign. The native host holds no SSH identity and never starts a shell. OpenSSH runs tmux. Lean 4 implements HTTP, upgrade checks, WebSocket frames and socket I/O. The small handshake.c adapter uses OpenSSL EVP to compute the standard WebSocket accept value.
+Relay serves the PWA and forwards its binary WebSocket to OpenSSH. The browser runs SSH in WASM, checks the host fingerprint and asks your security key to sign. The native host holds no SSH identity and never starts a shell. OpenSSH starts tmux and Codex app-server over separate channels. Lean 4 implements HTTP, upgrade checks, WebSocket frames and socket I/O. The small handshake.c adapter uses OpenSSL EVP to compute the standard WebSocket accept value.
 
 The browser runs a second Lean program compiled to WebAssembly. It controls registration, encrypted profile operations, locking, SSH sign-in order and terminal access. JavaScript calls the browser APIs and xterm.js. A Go WebAssembly worker implements SSH. Deploy the public directory as a unit so the worker and controller agree on host verification events.
 
@@ -46,9 +46,19 @@ RELAY_HOST switches the expected browser origin to exactly https:// followed by 
 5. Choose **Encrypt & save** to remember this profile. Verify with the same security key. Otherwise keep the tab open.
 6. Connect, touch the key and use the relay tmux session. Detach leaves it running. Reconnect and touch the key again to resume. You can start Codex from this terminal if installed.
 
-## Codex workspace
+## Codex sessions and chat
 
-Install the Codex CLI on the SSH host and sign in there. In WSL, install it inside the Linux distribution running tmux. Check that `codex --version` works in the tmux environment. SSH login still attaches to the existing relay session. Nothing launches automatically.
+Install and sign in to a recent Codex CLI as the SSH user on the desktop. With WSL, use the same Linux distribution and account as sshd. Check that `codex app-server --help` and `tmux -V` work on the noninteractive SSH PATH. The login shell must understand POSIX case syntax. OpenSSH must allow two simultaneous session channels (MaxSessions at least 2).
+
+**Upgrading a tmux-only key** — keep a recovery login open. Unlock your existing profile, select **Public key** and copy the updated line. Replace only the old matching Relay line in `~/.ssh/authorized_keys`. Preserve other keys and all generated restrictions. Do not append a duplicate, since OpenSSH may select the old entry first. The key material and encrypted profile stay the same. An older forced tmux command can still run the terminal but cannot start the app server.
+
+After login, Relay shows the host's non-archived interactive sessions, newest updates first. Search covers loaded pages. Open a session to read its history. Sending a message resumes it. **New** accepts an optional absolute host project directory. Tap the arrow or use Ctrl/Cmd+Enter to send. **Stop** interrupts an active turn. One turn can be active in the GUI at a time. Switch to **Terminal** for the existing tmux session and **Chat** to return. Avoid editing the same thread from two clients at once.
+
+One authenticated SSH connection carries two channels. The PTY runs tmux. Only the exact SSH command relay-codex selects the second path, which runs `codex app-server --listen stdio://` without a PTY. The server opens no additional listening port. The app server uses the host account's Codex credentials, permissions and sandbox configuration. Review those settings before connecting. This is full desktop account access.
+
+Relay displays plain text, command activity and changed paths. It handles supported command and file approval prompts with an explicit decision. Unsupported interactions can require the CLI. No drafts or transcripts are saved in Relay browser storage. Codex maintains history on the host. Detach closes both SSH channels. tmux persists, while an active app-server turn may be interrupted. Finish or stop it before detaching. The client limits each incoming protocol line to 16 MiB, so very large histories may require the CLI.
+
+### Terminal controls
 
 * Change into your project directory in the shell. **New Codex** starts `codex` in a new tmux window at the active pane's directory. **Resume** opens the CLI's conversation picker there with `codex resume`.
 * **Windows** opens the live tmux window tree. Use arrows and Enter to select, or Esc to cancel. The bent arrow returns to the last window. Reconnect to return to a running task after detaching.

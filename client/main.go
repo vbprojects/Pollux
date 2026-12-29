@@ -105,6 +105,9 @@ func run(m js.Value) error {
 		return err
 	}
 	send("connected", "")
+	rpc := make(chan string, 64)
+	defer close(rpc)
+	go serveRPC(client, rpc)
 	done := make(chan error, 1)
 	go func() { done <- session.Wait() }()
 	for {
@@ -113,6 +116,12 @@ func run(m js.Value) error {
 			return err
 		case msg := <-messages:
 			switch msg.Get("kind").String() {
+			case "request":
+				select {
+				case rpc <- msg.Get("value").String():
+				default:
+					send("rpc", "")
+				}
 			case "input":
 				_, err = io.WriteString(stdin, msg.Get("value").String())
 			case "resize":

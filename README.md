@@ -20,9 +20,19 @@ npm start
 
 Open http://localhost:8787 on the desktop for a local test. PORT changes the listener port and SSH_PORT changes the target port (default 22). The listener binds to 127.0.0.1 only.
 
-## Codex workspace
+## Codex sessions and chat
 
-Install the Codex CLI on the SSH host and sign in there. In WSL, install it inside the Linux distribution running tmux. Check that `codex --version` works in the tmux environment. SSH login still attaches to the existing relay session. Nothing launches automatically.
+Install and sign in to a recent Codex CLI as the SSH user on the desktop. With WSL, use the same Linux distribution and account as sshd. Check that `codex app-server --help` and `tmux -V` work on the noninteractive SSH PATH. The login shell must understand POSIX case syntax. OpenSSH must allow two simultaneous session channels (MaxSessions at least 2).
+
+**Upgrading a tmux-only key** — keep a recovery login open. Unlock your existing profile, select **Public key** and copy the updated line. Replace only the old matching Relay line in `~/.ssh/authorized_keys`. Preserve other keys and all generated restrictions. Do not append a duplicate, since OpenSSH may select the old entry first. The key material and encrypted profile stay the same. An older forced tmux command can still run the terminal but cannot start the app server.
+
+After login, Relay shows the host's non-archived interactive sessions, newest updates first. Search covers loaded pages. Open a session to read its history. Sending a message resumes it. **New** accepts an optional absolute host project directory. Tap the arrow or use Ctrl/Cmd+Enter to send. **Stop** interrupts an active turn. One turn can be active in the GUI at a time. Switch to **Terminal** for the existing tmux session and **Chat** to return. Avoid editing the same thread from two clients at once.
+
+One authenticated SSH connection carries two channels. The PTY runs tmux. Only the exact SSH command relay-codex selects the second path, which runs `codex app-server --listen stdio://` without a PTY. The server opens no additional listening port. The app server uses the host account's Codex credentials, permissions and sandbox configuration. Review those settings before connecting. This is full desktop account access.
+
+Relay displays plain text, command activity and changed paths. It handles supported command and file approval prompts with an explicit decision. Unsupported interactions can require the CLI. No drafts or transcripts are saved in Relay browser storage. Codex maintains history on the host. Detach closes both SSH channels. tmux persists, while an active app-server turn may be interrupted. Finish or stop it before detaching. The client limits each incoming protocol line to 16 MiB, so very large histories may require the CLI.
+
+### Terminal controls
 
 * Change into your project directory in the shell. **New Codex** starts `codex` in a new tmux window at the active pane's directory. **Resume** opens the CLI's conversation picker there with `codex resume`.
 * **Windows** opens the live tmux window tree. Use arrows and Enter to select, or Esc to cancel. The bent arrow returns to the last window. Reconnect to return to a running task after detaching.
@@ -50,7 +60,7 @@ Alternatively use a private TLS reverse proxy that preserves Origin and forwards
 1. Open the HTTPS URL on your phone. Install via Add to Home Screen if desired, then launch it before enrolling. Some mobile browsers isolate installed app storage.
 2. Enter the desktop username and only the SHA256:… field from the desktop command above. Verify this locally.
 3. Select Register key and choose your physical Titan via USB or NFC. This creates a fresh WebAuthn credential. Existing ssh-keygen key handles are not imported.
-4. Copy the complete generated line to the desktop via a trusted channel. Append it as one line to that user's ~/.ssh/authorized_keys without overwriting existing entries. Use mode 700 for ~/.ssh and 600 for authorized_keys. Preserve all options including the loopback restriction and forced tmux command.
+4. Copy the complete generated line to the desktop via a trusted channel. Append it as one line to that user's ~/.ssh/authorized_keys without overwriting existing entries. Use mode 700 for ~/.ssh and 600 for authorized_keys. Preserve all options including the loopback restriction and forced command selector.
 5. Choose **Encrypt & save** to persist the profile. Use the same key to unlock it after reload.
 6. Connect and touch the Titan. The session is named relay. Detach closes the connection and leaves tmux running. Reconnect with another touch. Exiting the last shell ends the session. The touch strip scrolls horizontally. ^B is the default tmux prefix.
 

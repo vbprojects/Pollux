@@ -23,3 +23,7 @@ This checks the proofs, emits C, compiles for wasm32, regenerates the configurat
 The theorems cover specific controller decisions. For example, signing requires the verified phase and a challenge, saving requires the sealing phase and a sealed event, and terminal input requires the online phase. A completion with a different operation ID is ignored. IDs wrap after 2³² increments, so a pending operation must expire before its ID is reused.
 
 These properties assume the adapters report events accurately, preserve operation IDs and execute the selected commands. The proofs do not establish the correctness of the compiler, browser, generated bindings, JavaScript effects, Go SSH stack, xterm.js or cryptographic implementations. A compromised origin can change the application. Protect the host and serve it privately over trusted HTTPS for remote use.
+
+## Codex protocol
+
+Lean generates the fixed SSH selector and proves that transmitting an app-server request requires the online phase and a local request event. The worker cannot generate that event. client/rpc.go reads bounded JSON lines over a separate SSH session. chat.js matches request IDs, renders text nodes, handles streaming notifications and manages in-memory drafts. The protocol implementation, approval UI and host's Codex permissions are outside the Lean proofs. frontend/fixture.mjs is a test-only stdio server for the SSH end-to-end test.

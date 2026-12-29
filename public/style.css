@@ -463,3 +463,233 @@ nav {
   font-size: 13px;
   color: #ffc699;
 }
+#session:not(.chat) :is(#workspace, #chatError),
+#session.chat :is(#expand, #tools, #terminal, #composer, #keys, #launchNotice) {
+  display: none;
+}
+#session #workspace {
+  display: grid;
+  grid-template-columns: minmax(290px, 28%) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+#threads,
+#conversation,
+#chatView {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+#threads {
+  background: #161823;
+  padding: 16px var(--edge);
+  border-right: 1px solid #2b2e40;
+  gap: 14px;
+  overflow: auto;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#workspace h2 {
+  font-size: 18px;
+  letter-spacing: -0.5px;
+  margin: 0;
+}
+#threads h2,
+.subject {
+  flex: 1;
+  min-width: 0;
+}
+#session :is(#refresh, #back) {
+  background: transparent;
+  border: 0;
+  color: #ccbbff;
+  font-size: 30px;
+}
+#newChat,
+#sendChat {
+  background: #bda4ff;
+  color: #1c1332;
+}
+#threadList {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+}
+#session .thread {
+  height: auto;
+  padding: 13px 10px;
+  display: block;
+  text-align: left;
+  background: transparent;
+  border-color: transparent;
+  width: 100%;
+}
+#session .thread:hover,
+#session .thread[aria-current="true"] {
+  background: #29263e;
+  border-color: #4b4268;
+}
+.thread span,
+.thread small,
+.subject > * {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.thread span {
+  font-size: 15px;
+}
+.thread small {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #a6acc6;
+  font-weight: 400;
+}
+#emptyChat {
+  margin: auto;
+  text-align: center;
+}
+#session #emptyChat svg {
+  width: 48px;
+  color: #bca2ff;
+  margin-bottom: 12px;
+}
+#chatView {
+  flex: 1;
+}
+#chatView .bar {
+  border-bottom: 1px solid #292c3a;
+  padding: 12px var(--edge);
+}
+#workspace #title {
+  font-size: 16px;
+}
+#folder {
+  margin: 3px 0 0;
+}
+#progress {
+  font-size: 12px;
+  color: #93e5bf;
+}
+#timeline {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 10px var(--edge);
+}
+.entry {
+  max-width: 760px;
+  margin: 16px auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.58;
+}
+.entry.userMessage {
+  display: flex;
+  justify-content: flex-end;
+}
+.userMessage div {
+  background: #312a4c;
+  color: #eee6ff;
+  padding: 12px 16px;
+  border-radius: 17px 17px 4px 17px;
+  max-width: 90%;
+}
+.agentMessage::before {
+  content: "›_  Codex";
+  display: block;
+  color: #c7afff;
+  font-weight: 650;
+  font-size: 13px;
+  margin-bottom: 6px;
+}
+.entry.activity {
+  font: 13px/1.55 monospace;
+  color: #b7bdd3;
+  border-left: 2px solid #625287;
+  padding-left: 12px;
+}
+#chatBox,
+#approval {
+  margin: 0 auto;
+  width: min(100%, 810px);
+  padding: 10px var(--edge) max(12px, env(safe-area-inset-bottom));
+}
+#chatBox .draft {
+  background: #1c1f2e;
+}
+#directory {
+  margin-bottom: 8px;
+}
+#message {
+  font: 16px/1.45 system-ui;
+  resize: none;
+  outline: none;
+  margin: 0;
+  padding: 6px;
+  background: transparent;
+  border: none;
+  color: inherit;
+}
+#session #sendChat {
+  width: 40px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+#session #sendChat svg {
+  width: 23px;
+}
+#chatError,
+#approval {
+  background: #392934;
+  color: #ffdfb8;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  padding: 12px var(--edge);
+  max-height: 35%;
+  overflow: auto;
+}
+#approval button {
+  display: inline-flex;
+  margin: 10px 10px 0 0;
+}
+#session #back {
+  display: none;
+}
+@media (max-width: 740px) {
+  #session #workspace {
+    display: flex;
+  }
+  #threads,
+  #conversation {
+    flex: 1;
+  }
+  #workspace.open #threads,
+  #workspace:not(.open) #conversation {
+    display: none;
+  }
+  #session #back {
+    display: flex;
+  }
+  #session .thread {
+    border-bottom: 1px solid #2d2f40;
+  }
+  #session nav {
+    gap: 4px;
+  }
+  #session nav button {
+    padding: 0 8px;
+  }
+  .brand {
+    gap: 6px;
+  }
+}
+#session.short #message {
+  height: 50px;
+}

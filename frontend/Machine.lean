@@ -16,14 +16,14 @@ inductive Event where
   | empty | legacy | ciphertext | unavailable | register | enrolled | noPrf
   | unlock | keyReady | decrypted | save | sealed | saved | failure | edit | lock | idle
   | leave | invalidated | connect | ready | verified | challenge | assertion
-  | connected | output | input | resize | closed | detach | copy | forget
+  | connected | rpc | request | output | input | resize | closed | detach | copy | forget
   deriving Repr, DecidableEq
 
 inductive Cmd where
   | ignore | showForm | restoreLegacy | wipe | block | enroll | registered
   | sessionOnly | reveal | openVault | decrypt | restore | protect | encrypt | persist | saved
   | failed | markEdited | launch | start | acceptHost | sign | submit
-  | attach | display | write | resize | disconnect | copy | forget
+  | attach | receive | transmit | display | write | resize | disconnect | copy | forget
   deriving Repr, DecidableEq
 
 inductive Control where
@@ -84,6 +84,8 @@ def decideEvent (s : Phase) (p : Profile) (e : Event) : Cmd :=
   | .assertion => if s == .signing then .submit else .ignore
   | .connected => if s == .signed then .attach else .ignore
   | .output => if s == .signed || s == .online then .display else .ignore
+  | .rpc => if s == .online then .receive else .ignore
+  | .request => if s == .online then .transmit else .ignore
   | .input => if s == .online then .write else .ignore
   | .resize => if s == .online then .resize else .ignore
   | .closed | .detach => if session s then .disconnect else .ignore
@@ -153,7 +155,7 @@ theorem noDraftControls (c : UInt32) (h : printable c = true) :
 -- Source filters are checked before translating postMessage data into events.
 @[export relay_worker]
 def fromWorker : Event → Bool
-  | .ready | .verified | .challenge | .connected | .output | .closed => true
+  | .ready | .verified | .challenge | .connected | .rpc | .output | .closed => true
   | _ => false
 
 @[export relay_aside]
@@ -206,6 +208,10 @@ theorem noUnsupportedSave (s) : decideEvent s .unsupported .save = .ignore := by
 theorem lockClearsEdits (s p) :
     advance s .wipe = .locked ∧ profileAfter p .wipe = .encrypted := by
   exact ⟨rfl,rfl⟩
+theorem rpcGate (s p e) (h : decideEvent s p e = .transmit) :
+    s = .online ∧ e = .request := by
+  cases e <;> simp [decideEvent] at h <;> (repeat' split at h) <;> simp_all
+
 theorem terminalGate (s p e) (h : decideEvent s p e = .write) :
     s = .online ∧ e = .input := by
   cases e <;> simp [decideEvent] at h <;> (repeat' split at h) <;> simp_all

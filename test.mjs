@@ -24,6 +24,7 @@ try {
   writeFileSync(
     dir + "/codex",
     `#!/bin/sh
+if [ "$1" = app-server ]; then exec "${process.execPath}" "${process.cwd()}/frontend/fixture.mjs"; fi
 echo "CODEX-START $*"
 while IFS= read -r line; do echo "SUBMITTED $line"; done
 `,
@@ -131,6 +132,51 @@ LogLevel VERBOSE
   assert.equal(await page.inputValue("#pin"), pin);
   assert.equal(await page.inputValue("#user"), userInfo().username);
   assert.equal(await connect(), "");
+  await page.waitForSelector(".thread");
+  const shot = async (name) => {
+    if (process.env.RELAY_SHOTS)
+      await page.screenshot({
+        path: process.env.RELAY_SHOTS + "/" + name + ".png",
+      });
+  };
+  await shot("sessions");
+  await page.fill("#search", "SSH");
+  assert.equal(await page.locator(".thread").count(), 1);
+  await page.fill("#search", "");
+  await page.locator(".thread").first().click();
+  await page.waitForSelector(".agentMessage");
+  await shot("chat");
+  await page.setViewportSize({ width: 1140, height: 780 });
+  await shot("desktop");
+  await page.setViewportSize({ width: 390, height: 844 });
+  async function sendChat(text) {
+    await page.fill("#message", text);
+    await page.click("#sendChat");
+    await page.waitForFunction(
+      () => document.querySelector("#message").value === "",
+    );
+  }
+  await sendChat("approval test");
+  await page.waitForSelector("#approval button");
+  assert.match(await page.innerText("#approval"), /git status/);
+  await page.click("#approval button");
+  await page.waitForSelector("#interrupt", { state: "hidden" });
+  assert.match(await page.innerText("#timeline"), /Received your message/);
+  await page.click("#back");
+  await page.click("#newChat");
+  await page.fill("#directory", "/home/me/relay");
+  await sendChat("stop test");
+  await page.click("#interrupt");
+  await page.waitForSelector("#chatError");
+  assert.match(await page.innerText("#chatError"), /Turn stopped/);
+  await sendChat("<em>draft</em>");
+  assert.equal(await page.locator("#timeline em").count(), 0);
+  assert.ok((await page.innerText("#timeline")).includes("<em>draft</em>"));
+  assert.equal(await page.evaluate(() => localStorage.length), 1);
+  await page.click("#mode");
+  console.log(
+    "Session list, history, streaming, approval denial, new chat and interrupt passed",
+  );
   await page.keyboard.type("echo RELAY-$((21*2))");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() =>
@@ -200,6 +246,9 @@ exec /bin/sh "$@"
 
   await page.click("#detach");
   await connect();
+  await page.waitForSelector(".thread");
+  assert.equal(await page.innerText("#timeline"), "");
+  await page.click("#mode");
   await page.waitForSelector("#terminal .xterm");
   assert.equal(session(), before);
   assert.equal(await page.inputValue("#prompt"), "");

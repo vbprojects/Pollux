@@ -8,6 +8,7 @@ import {
   prepareSave,
   prepareOpen,
 } from "./vault.js";
+import { createChat } from "./chat.js";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
@@ -39,7 +40,7 @@ const auth = config.auth,
 const random = () =>
   crypto.getRandomValues(new Uint8Array(auth.challengeBytes));
 const status = (text) => ($("#status").textContent = text);
-let credential, saved, idle, worker, term, fit, request, operation;
+let chat, credential, saved, idle, worker, term, fit, request, operation;
 
 function resetIdle() {
   clearTimeout(idle);
@@ -106,6 +107,9 @@ async function sign(value, signal) {
 }
 
 function cleanup() {
+  chat?.dispose();
+  chat = null;
+  session.classList.remove("chat");
   draft.value = "";
   updateDraft();
   session.classList.remove("focus");
@@ -171,6 +175,12 @@ async function dispatch(event, value, source = state.epoch) {
   if (message) status(message);
   try {
     switch (name) {
+      case "transmit":
+        worker.postMessage({ kind: "request", value });
+        return;
+      case "receive":
+        chat?.receive(value);
+        return;
       case "write":
         cancelLaunch();
         worker.postMessage({ kind: "input", value });
@@ -182,6 +192,7 @@ async function dispatch(event, value, source = state.epoch) {
         session.style.height =
           (window.visualViewport?.height || innerHeight) + "px";
         session.classList.toggle("short", session.clientHeight < 530);
+        if (session.classList.contains("chat")) return;
         fit.fit();
         worker.postMessage({
           kind: "resize",
@@ -208,6 +219,9 @@ async function dispatch(event, value, source = state.epoch) {
       case "restoreLegacy":
       case "restore":
         credential = value.credential;
+        if (credential.key.startsWith(auth.legacyLine))
+          credential.key =
+            auth.keyLine + credential.key.slice(auth.legacyLine.length);
         user.value = value.user;
         pin.value = value.pin;
         $("#pub").value = credential.key;
@@ -292,7 +306,9 @@ async function dispatch(event, value, source = state.epoch) {
         render();
         term.open($("#terminal"));
         done("resize");
-        term.focus();
+        chat = createChat((value) => done("request", value));
+        switchMode(true);
+        chat.start();
         return;
       case "disconnect":
         cleanup();
@@ -317,6 +333,13 @@ async function dispatch(event, value, source = state.epoch) {
   }
 }
 
+function switchMode(gui) {
+  session.classList.toggle("chat", gui);
+  $("#mode").textContent = gui ? "Terminal" : "Chat";
+  dispatch("resize");
+  if (!gui) term.focus();
+}
+$("#mode").onclick = () => switchMode(!session.classList.contains("chat"));
 $("#help").onclick = () => guide.showModal();
 $("#close").onclick = () => guide.close();
 $("#reset").onclick = () => {

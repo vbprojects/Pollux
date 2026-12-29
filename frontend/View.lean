@@ -17,7 +17,7 @@ def bindings : List Binding := [
   .enabled "#copy" .mayCopy, .visible "#session" .terminal,
   .text "#register" .credential "Public key" "Register key",
   .text "#label" .credential "Registered · WebAuthn" "Google Titan · WebAuthn",
-  .text "#subtitle" .locked "Your saved profile is locked on this device." "Open a secure SSH terminal with tmux.",
+  .text "#subtitle" .locked "Your saved profile is locked on this device." "Access Codex and your terminal over SSH.",
   .text "#save" .lock "Save changes" "Encrypt & save"]
 
 def Binding.json : Binding → Json
