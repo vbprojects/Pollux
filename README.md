@@ -45,3 +45,21 @@ The browser stores the credential handle, public key, username and host fingerpr
 Use Go 1.26 and Node 22+. Run npm ci, then npm run build, then npm start. The ZIP includes generated public assets. The Git checkout requires the build step.
 
 npm test runs the built app on Linux using Chromium (/usr/bin/chromium or CHROMIUM), a virtual USB CTAP2 authenticator, stock /usr/sbin/sshd and tmux. Run as a regular test user with free loopback ports 18222 and 18787. It creates temporary host and user authorization files in a private directory under the home directory and runs a real shell as that user. It checks rejection of a wrong fingerprint, authorized login, terminal input/output and reattachment to the same pane. Physical Titan, mobile NFC, HTTPS proxy and mobile keyboard behavior still need device testing.
+
+## Host verification
+
+The host uses a **Lean-checked policy**. The whole server is not formally verified. Run `npm run verify` with Lean 4.19.0 on PATH (or elan with the supplied lean-toolchain), development dependencies and the test prerequisites above. Run just `node verify.mjs` to check the proofs and generated data without starting a test server. Neither Go nor Lean is needed to run the prebuilt ZIP.
+
+[Host.lean](Host.lean) defines the following guarantees.
+
+* `admission` proves both directions of the tunnel rule. A matching entry exists exactly for GET /ssh, one Origin equal to the configured origin, fewer than eight active clients, and destination 127.0.0.1. The SSH port comes from trusted local configuration.
+* `capacity` and `bounded` prove the count stays at most eight across modeled opens and closes starting from zero. This counts admitted WebSockets. It does not bound pending HTTP requests, OS sockets or resource consumption.
+* `staticIsolation` and `uniquePaths` check that static routes are unique, exclude /ssh and map directly to a simple filename, with / mapped to index.html. This assumes a trusted public directory, including its symlinks and contents.
+
+Lean emits policy.json. The verification script compares this file byte for byte, and server.mjs checks its pinned SHA-256 before listening. This catches accidental mismatches. An attacker able to replace the server itself could also replace the digest. To update rules, review the proofs, generate a candidate with `lean --run Host.lean > policy.next`, inspect it, replace policy.json, update expectedDigest and rerun verification.
+
+The trust boundary includes Lean's checker and code generation, JSON serialization, the JavaScript adapter, request parsing, WebSocket client accounting, byte forwarding, Node, ws, the OS, OpenSSH and the TLS proxy. The tests exercise the adapter and a real SSH session but do not prove these components correct. In particular the admission proof assumes an accurate count and sequential updates. The current ws configuration registers each client synchronously during upgrade. Recheck this assumption before changing ws or adding asynchronous admission hooks.
+
+The Origin check is a browser safeguard. It does not authenticate the caller. Continue using a private network with access controls. The proof does not cover denial of service, SSH authentication, the delivered client code or compromise of the host.
+
+[Rattle](https://github.com/anthropics/rattle#security-considerations) was evaluated as an alternative. Its maintainers report known proof gaps and advise against production use. This version retains the Node network adapter.

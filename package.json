@@ -5,7 +5,8 @@
   "scripts": {
     "build": "node build.mjs",
     "start": "node server.mjs",
-    "test": "node test.mjs"
+    "test": "node host.test.mjs && node test.mjs",
+    "verify": "node verify.mjs && npm test"
   },
   "keywords": [],
   "author": "",
