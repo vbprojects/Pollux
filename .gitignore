@@ -1,0 +1,7 @@
+node_modules/
+public/app.css
+public/app.js
+public/*.LEGAL.txt
+public/ssh.wasm
+public/wasm_exec.js
+.env

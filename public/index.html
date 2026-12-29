@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width,initial-scale=1,viewport-fit=cover"
+  />
+  <meta name="theme-color" content="#0e1018" />
+  <title>Relay · SSH terminal</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.png" />
+  <link rel="stylesheet" href="/app.css" />
+  <link rel="stylesheet" href="/style.css" />
+  <script defer src="/app.js"></script>
+  <body>
+    <header>
+      <strong><img width="32" src="/icon.png" alt="" />Relay</strong
+      ><button id="help">
+        <svg viewBox="0 0 24 24">
+          <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14" /></svg
+        >Setup guide
+      </button>
+    </header>
+    <main>
+      <section>
+        <canvas
+          id="sky"
+          width="300"
+          height="74"
+          aria-label="Pixel art of a mountain sunset"
+        ></canvas>
+        <article>
+          <h1>Connect to desktop</h1>
+          <p id="subtitle">Open a secure SSH terminal with tmux.</p>
+          <form>
+            <label for="user">SSH username</label>
+            <input
+              id="user"
+              autocomplete="username"
+              autocapitalize="none"
+              spellcheck="false"
+              placeholder="e.g. alex"
+              required
+            />
+            <label for="pin">Host fingerprint</label>
+            <input
+              id="pin"
+              autocapitalize="none"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="SHA256:…"
+              required
+              pattern="SHA256:[A-Za-z0-9+\/]{43}"
+            />
+            <div class="row">
+              <svg viewBox="0 0 24 24">
+                <path d="M13 13a6 6 0 1 0-2-2L2 20v2h5v-3h3v-3z" />
+                <circle cx="17" cy="7" r="1" />
+              </svg>
+              <div>
+                Security key<small id="label">Google Titan · WebAuthn</small>
+              </div>
+              <button id="register" type="button">Register key</button>
+            </div>
+            <aside hidden>
+              <label for="pub">Add to ~/.ssh/authorized_keys</label
+              ><textarea id="pub" readonly rows="3"></textarea
+              ><button type="button" id="copy">Copy public key</button>
+            </aside>
+            <button id="connect" class="primary" disabled>
+              <b>›_</b> Connect
+            </button>
+          </form>
+          <p role="status" id="status"></p>
+        </article>
+      </section>
+      <footer><i></i> SSH over WebSocket <span>·</span> tmux / relay</footer>
+    </main>
+    <dialog>
+      <button id="close" aria-label="Close">×</button>
+      <h2>Desktop setup</h2>
+      <p>
+        Run Relay on the desktop with OpenSSH and tmux installed. Use a private
+        HTTPS address for mobile access.
+      </p>
+      <ol>
+        <li>
+          Enter your desktop login and the ED25519 fingerprint printed on that
+          desktop by
+          <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>Copy the
+          SHA256 value only.
+        </li>
+        <li>
+          Register your Titan, then append the entire public key line to
+          <code>~/.ssh/authorized_keys</code>for that account. Keep the file
+          private.
+        </li>
+        <li>
+          Connect and touch your key. Detach to leave the session running.
+        </li>
+      </ol>
+      <p>
+        Use a dedicated, trusted domain. Removing the local registration does
+        not revoke SSH access. Remove the line on your desktop to revoke it.
+      </p>
+      <button id="reset">Forget local registration</button>
+    </dialog>
+    <div id="session" hidden>
+      <nav>
+        <strong>›_ &nbsp; <span id="who"></span></strong
+        ><button id="detach">Detach</button>
+      </nav>
+      <div id="terminal"></div>
+      <div id="keys"></div>
+    </div>
+  </body>
+</html>
