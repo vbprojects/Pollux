@@ -6,12 +6,13 @@ import { once } from "node:events";
 import assert from "node:assert/strict";
 const dir = mkdtempSync(userInfo().homedir + "/relay-");
 const run = (cmd, ...args) => execFileSync(cmd, args, { encoding: "utf8" });
+const native = process.env.RELAY_NATIVE;
 const env = {
   ...process.env,
   TMUX_TMPDIR: dir,
   PORT: "18787",
   SSH_PORT: "18222",
-  ORIGIN: "http://localhost:18787",
+  ORIGIN: native ? "http://localhost:8791" : "http://localhost:18787",
 };
 delete env.TMUX;
 let daemon, bridge, browser;
@@ -38,7 +39,10 @@ LogLevel VERBOSE
   daemon = spawn("/usr/sbin/sshd", ["-D", "-e", "-f", dir + "/config"], {
     stdio: "inherit",
   });
-  bridge = spawn(process.execPath, ["server.mjs"], { env });
+  delete env.RELAY_HOST;
+  bridge = native
+    ? spawn(native, [], { env: { ...env, PATH: "/nonexistent" } })
+    : spawn(process.execPath, ["server.mjs"], { env });
   bridge.stderr.pipe(process.stderr);
   await once(bridge.stdout, "data");
   browser = await chromium.launch({

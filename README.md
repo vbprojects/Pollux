@@ -1,5 +1,7 @@
 # Relay
 
+For the native executable without Node.js, follow the [Lean host instructions](lean-http/README.md). The npm instructions below describe the original JavaScript host.
+
 A single-desktop SSH terminal for a modern mobile browser. The Go WebAssembly worker runs SSH, checks an ED25519 host fingerprint and requests a WebAuthn signature from the page. The Node service serves static files and pipes binary WebSocket data to one loopback SSH port. It has no SSH identity. OpenSSH verifies the signature and runs tmux.
 
 ## Try the prebuilt ZIP
@@ -68,6 +70,6 @@ The Origin check is a browser safeguard. It does not authenticate the caller. Co
 
 See [rattle/README.md](rattle/README.md) for the standalone, loopback-only HTTP proof of concept. The SSH host described above is unchanged.
 
-## Native Lean HTTP experiment
+## Native Lean SSH bridge
 
-[Lean HTTP](lean-http/README.md) compiles the server to C and links a native executable. It serves the PWA and a health endpoint without Node.js. It does not provide the SSH bridge.
+[Native setup](lean-http/README.md) covers the Lean-to-C desktop host. It serves the PWA and forwards binary WebSockets to loopback OpenSSH on port 22 by default. Run ./lean-http/relay-http and visit http://localhost:8791/. The host needs OpenSSL 3 and runs without Node.js.

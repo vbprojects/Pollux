@@ -6,7 +6,8 @@ lean --version | grep -F "version $version," || { echo "Expected Lean $version" 
 out=$(mktemp -d .build.XXXXXXXX)
 trap 'rm -rf "$out"' EXIT
 lean -c "$out/Server.c" Server.lean
-leanc -O2 -o "$out/relay-http" "$out/Server.c"
+cc -Wall -Wextra -Werror -O2 -isystem "$(lean --print-prefix)/include" -c handshake.c -o "$out/handshake.o"
+leanc -O2 -o "$out/relay-http" "$out/Server.c" "$out/handshake.o" "$(cc -print-file-name=libcrypto.so)"
 python3 test.py "$out/relay-http"
 mv "$out/Server.c" Server.c
 mv "$out/relay-http" relay-http
