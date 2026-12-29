@@ -155,6 +155,34 @@ LogLevel VERBOSE
   await page.waitForSelector("#user");
   assert.equal(await page.inputValue("#user"), "new-profile-name");
 
+  // Hold an actual Web Crypto completion across Lock. A stale async
+  // response must never overwrite a previously encrypted profile.
+  await page.evaluate(() => {
+    const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+    crypto.subtle.encrypt = async (...args) => {
+      const result = await encrypt(...args);
+      await new Promise((resolve) => {
+        window.releaseEncryption = resolve;
+      });
+      return result;
+    };
+  });
+  await page.fill("#user", "cancelled-edit");
+  await page.click("#save");
+  await page.waitForFunction(() => !!window.releaseEncryption);
+  await page.click("#lock");
+  await page.evaluate(() => window.releaseEncryption());
+  await page.waitForSelector("#unlock");
+  assert.deepEqual(
+    await page.evaluate(
+      (name) => JSON.parse(localStorage.getItem(name)),
+      vaultName,
+    ),
+    updated,
+  );
+  assert.equal(await page.inputValue("#user"), "");
+  console.log("Late Web Crypto completion after lock rejected");
+
   // Simulate an older Relay profile containing a credential with PRF support.
   await page.evaluate(
     ({ id, key, pin }) => {

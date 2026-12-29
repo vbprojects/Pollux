@@ -4,6 +4,7 @@
   "description": "",
   "scripts": {
     "build": "node build.mjs",
+    "verify:frontend": "bash frontend/build.sh",
     "start": "node server.mjs",
     "test": "node host.test.mjs && node test.mjs",
     "verify": "node verify.mjs && npm test"

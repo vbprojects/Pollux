@@ -1,6 +1,7 @@
 import { build } from "esbuild";
 import { copyFileSync, rmSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+execFileSync("bash", ["frontend/build.sh"], { stdio: "inherit" });
 rmSync("public/wasm_exec.js", { force: true });
 copyFileSync(
   execFileSync("go", ["env", "GOROOT"], { encoding: "utf8" }).trim() +
@@ -15,6 +16,8 @@ execFileSync(
 await build({
   entryPoints: ["app.js"],
   bundle: true,
+  target: "es2020",
+  loader: { ".wasm": "binary" },
   minify: true,
   outdir: "public",
 });

@@ -77,6 +77,7 @@ func run(m js.Value) error {
 			if ssh.FingerprintSHA256(k) != m.Get("pin").String() {
 				return errors.New("desktop fingerprint mismatch — check the host locally")
 			}
+			send("verified", "")
 			return nil
 		}}
 	conn.SetDeadline(time.Now().Add(100 * time.Second))
@@ -97,10 +98,10 @@ func run(m js.Value) error {
 	if err != nil {
 		return err
 	}
-	if err = session.RequestPty("xterm-256color", m.Get("rows").Int(), m.Get("cols").Int(), ssh.TerminalModes{}); err != nil {
+	if err = session.RequestPty(termType, m.Get("rows").Int(), m.Get("cols").Int(), ssh.TerminalModes{}); err != nil {
 		return err
 	}
-	if err = session.Start("tmux new-session -A -s relay"); err != nil {
+	if err = session.Start(sessionCommand); err != nil {
 		return err
 	}
 	send("connected", "")

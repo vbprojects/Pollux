@@ -2,6 +2,8 @@
 
 For the native executable without Node.js, follow the [Lean host instructions](lean-http/README.md). The npm instructions below describe the original JavaScript host.
 
+[Lean in the browser](frontend/README.md) covers the WebAssembly controller, its proofs and the remaining JavaScript adapters. Both hosts use this same client.
+
 A single-desktop SSH terminal for a modern mobile browser. The Go WebAssembly worker runs SSH, checks an ED25519 host fingerprint and requests a WebAuthn signature from the page. The Node service serves static files and pipes binary WebSocket data to one loopback SSH port. It has no SSH identity. OpenSSH verifies the signature and runs tmux.
 
 ## Try the prebuilt ZIP
@@ -45,7 +47,7 @@ Relay encrypts saved profiles using WebAuthn PRF and AES-256-GCM. With no PRF su
 
 ## Build and test from source
 
-Use Go 1.26 and Node 22+. Run npm ci, then npm run build, then npm start. The ZIP includes generated public assets. The Git checkout requires the build step.
+Use Go 1.26, Node 22+ and the official Linux x86-64 Lean 4.37.1 toolchain including clang and ld.lld. The frontend has its own lean-toolchain file for elan. Run npm ci, then npm run build, then npm start. The ZIP includes generated public assets. The Git checkout requires the build step.
 
 npm test runs the built app on Linux using Chromium (/usr/bin/chromium or CHROMIUM), a virtual USB CTAP2 authenticator, stock /usr/sbin/sshd and tmux. Run as a regular test user with free loopback ports 18222 and 18787. It creates temporary host and user authorization files in a private directory under the home directory and runs a real shell as that user. It checks rejection of a wrong fingerprint, authorized login, terminal input/output and reattachment to the same pane. Physical Titan, mobile NFC, HTTPS proxy and mobile keyboard behavior still need device testing.
 

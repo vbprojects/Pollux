@@ -2,6 +2,10 @@
 
 Relay serves the PWA and forwards its binary WebSocket to OpenSSH. The browser runs SSH in WASM, checks the host fingerprint and asks your security key to sign. The native host holds no SSH identity and never starts a shell. OpenSSH runs tmux. Lean 4 implements HTTP, upgrade checks, WebSocket frames and socket I/O. The small handshake.c adapter uses OpenSSL EVP to compute the standard WebSocket accept value.
 
+The browser runs a second Lean program compiled to WebAssembly. It controls registration, encrypted profile operations, locking, SSH sign-in order and terminal access. JavaScript calls the browser APIs and xterm.js. A Go WebAssembly worker implements SSH. Deploy the public directory as a unit so the worker and controller agree on host verification events.
+
+The native ZIP includes the frontend source and proof scope in source/frontend/README.md and the compiled controller in controller/machine.wasm for inspection. The page loads its own embedded copy from app.js.
+
 ## Run the native ZIP
 
 Use x86-64 Linux with glibc, OpenSSL 3 (libcrypto.so.3), a current OpenSSH server listening on IPv4 loopback with ED25519 host keys and WebAuthn ECDSA-SK support, and tmux in your noninteractive shell PATH. Use a non-root test account. The package includes the browser assets. No Node.js, npm, compiler or Python is needed to serve them.
