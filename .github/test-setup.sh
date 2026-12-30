@@ -13,6 +13,23 @@ echo preserve > "$HOME/.ssh/authorized_keys"
 if bash setup.sh --host bad/path; then exit 1; fi
 if bash setup.sh --ssh-port 8791; then exit 1; fi
 if bash setup.sh --pages; then exit 1; fi
+# Model a standalone download and reject corruption before touching the launcher.
+mkdir -p "$HOME/.local/bin" "$work/standalone"
+cp setup.sh "$work/standalone/"
+cp "$PACKAGE.tar.gz" "$work/"
+cat > "$HOME/.local/bin/curl" <<'FETCH'
+#!/bin/bash
+set -eu
+while [[ $1 != https://* ]]; do shift; done
+cp "$DOWNLOADS/${1##*/}" "$3"
+FETCH
+chmod +x "$HOME/.local/bin/curl"
+printf '%064d  %s.tar.gz\n' 0 "$PACKAGE" > "$work/SHA256SUMS"
+if DOWNLOADS=$work bash "$work/standalone/setup.sh"; then exit 1; fi
+[[ ! -e "$HOME/.local/bin/pollux" ]]
+shasum -a 256 "$PACKAGE.tar.gz" > "$work/SHA256SUMS"
+DOWNLOADS=$work bash "$work/standalone/setup.sh"
+rm "$HOME/.local/bin/curl"
 tar -xzf "$PACKAGE.tar.gz" -C "$work"
 setup=$work/pollux/setup.sh
 bash "$setup" --host desktop.example.org --pages --ssh-port 2222

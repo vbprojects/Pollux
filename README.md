@@ -1,18 +1,40 @@
 # Pollux · Relay
 
-## Pollux on GitHub Pages
+## Set up Ubuntu or macOS
 
-[Open the PWA](https://vbprojects.github.io/Pollux/) · [Builds and Linux downloads](https://github.com/vbprojects/Pollux/actions/workflows/publish.yml)
+[Download setup.sh](https://vbprojects.github.io/Pollux/setup.sh) · [Open the PWA](https://vbprojects.github.io/Pollux/) · [GitHub Actions builds](https://github.com/vbprojects/Pollux/actions/workflows/publish.yml)
 
-On each push to main, GitHub Actions checks the Lean controller, builds the PWA, compiles the native host, runs the host tests and publishes the static assets. Download **pollux-linux-x86_64** from a successful run, unzip it, then run these commands on x86-64 Linux or WSL2.
+Use a regular desktop account with Bash and curl. The native host supports Ubuntu 24.04 on x86-64 and ARM64, including WSL2, and macOS on Apple Silicon and Intel. On macOS install [Homebrew](https://brew.sh/) first and use a native terminal. No Node, Lean or Go toolchain is needed.
 
 ```sh
-sha256sum -c SHA256SUMS
-tar xzf pollux-linux-x86_64.tar.gz
-cd pollux
-ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
-RELAY_HOST=desktop.example.ts.net RELAY_UI_HOST=vbprojects.github.io ./lean-http/relay-http
+curl -fsSLo pollux-setup.sh https://vbprojects.github.io/Pollux/setup.sh
+less pollux-setup.sh
+bash pollux-setup.sh --deps
 ```
+
+The installer chooses the native package, checks its SHA-256 against the published manifest and creates `~/.local/bin/pollux`. The checksum detects mismatched downloads. You still need to trust the publisher. If you already extracted an Actions package, use the included `bash setup.sh --deps` inside its pollux directory to use those binaries. Omit `--deps` to skip package installs.
+
+* **Ubuntu** — `--deps` uses apt and installs a pinned Codex CLI in `~/.local/bin` if missing. If you need an SSH server, review your network and firewall first. Run `bash pollux-setup.sh --enable-ssh` to install and start OpenSSH. This can expose an SSH listener to your network. The flag does not edit sshd_config.
+* **macOS** — `--deps` uses Homebrew for OpenSSL 3, tmux and a missing Codex CLI. Enable **System Settings → General → Sharing → Remote Login** for your account. The host is built by GitHub Actions without Apple notarization. Review Gatekeeper prompts before running it.
+
+Sign in with `codex login` as the SSH user. If the installer added the Linux CLI and your shell cannot find it, use `~/.local/bin/codex login`. Check readiness and start the bridge in the foreground.
+
+```sh
+bash pollux-setup.sh --check
+~/.local/bin/pollux
+```
+
+For local use, open http://localhost:8791/. Register the Titan and add your own complete public key line to your SSH account as described below. The setup script leaves authorized_keys untouched. If an older Relay key cannot find Homebrew or the per-user Codex binary on the SSH PATH, replace its line with the latest **Public key** from the PWA.
+
+## Pollux on GitHub Pages
+
+The Pages frontend requires a private HTTPS reverse proxy on the desktop. Configure the bridge using its DNS name, then start it.
+
+```sh
+bash pollux-setup.sh --host desktop.example.ts.net --pages --start
+```
+
+Use `--host NAME` without `--pages` for private same-origin hosting. Use `--ssh-port N` to target an existing custom loopback SSH port. Re-running the installer keeps these settings in `~/.local/share/pollux/connection` unless you change them. Use `--local` to reset the web origin. Updates take effect when you restart the launcher. Each installation leaves the previous host directory under `~/.local/share/pollux/host.*` so you can keep the old files until you verify the upgrade.
 
 Replace the example hostname with your private HTTPS reverse proxy hostname. Forward WebSocket upgrades on /ssh to 127.0.0.1:8791, preserving Host and Origin. Enter only that hostname in the Pages **Private bridge hostname** field. The bridge remains private. GitHub serves the browser code and receives no SSH traffic. The host accepts one exact browser origin. Omit RELAY_UI_HOST for same-origin private hosting.
 
