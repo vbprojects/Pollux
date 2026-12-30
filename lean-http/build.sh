@@ -7,7 +7,8 @@ out=$(mktemp -d .build.XXXXXXXX)
 trap 'rm -rf "$out"' EXIT
 lean -c "$out/Server.c" Server.lean
 cc -Wall -Wextra -Werror -O2 -isystem "$(lean --print-prefix)/include" -c handshake.c -o "$out/handshake.o"
-leanc -O2 -o "$out/relay-http" "$out/Server.c" "$out/handshake.o" "$(cc -print-file-name=libcrypto.so)"
-python3 test.py "$out/relay-http"
+# libcrypto uses the host glibc, which can be newer than the Lean sysroot.
+leanc -Wl,--allow-shlib-undefined -O2 -o "$out/relay-http" "$out/Server.c" "$out/handshake.o" "$(cc -print-file-name=libcrypto.so)"
+LD_BIND_NOW=1 python3 test.py "$out/relay-http"
 mv "$out/Server.c" Server.c
 mv "$out/relay-http" relay-http
