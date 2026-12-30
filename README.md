@@ -1,4 +1,23 @@
-# Relay
+# Pollux · Relay
+
+## Pollux on GitHub Pages
+
+[Open the PWA](https://vbprojects.github.io/Pollux/) · [Builds and Linux downloads](https://github.com/vbprojects/Pollux/actions/workflows/publish.yml)
+
+On each push to main, GitHub Actions checks the Lean controller, builds the PWA, compiles the native host, runs the host tests and publishes the static assets. Download **pollux-linux-x86_64** from a successful run, unzip it, then run these commands on x86-64 Linux or WSL2.
+
+```sh
+sha256sum -c SHA256SUMS
+tar xzf pollux-linux-x86_64.tar.gz
+cd pollux
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+RELAY_HOST=desktop.example.ts.net RELAY_UI_HOST=vbprojects.github.io ./lean-http/relay-http
+```
+
+Replace the example hostname with your private HTTPS reverse proxy hostname. Forward WebSocket upgrades on /ssh to 127.0.0.1:8791, preserving Host and Origin. Enter only that hostname in the Pages **Private bridge hostname** field. The bridge remains private. GitHub serves the browser code and receives no SSH traffic. The host accepts one exact browser origin. Omit RELAY_UI_HOST for same-origin private hosting.
+
+WebAuthn credentials and encrypted profiles are scoped to the site. Moving from localhost or a private site to Pages requires a new registration and public key entry. All projects on vbprojects.github.io share the same browser origin, including storage and WebAuthn scope. Only use this mode if you trust the code and publishers across that entire origin. For isolation, use a dedicated private hostname and the bundled PWA.
+
 
 For the native executable without Node.js, follow the [Lean host instructions](lean-http/README.md). The npm instructions below describe the original JavaScript host.
 
@@ -6,11 +25,11 @@ For the native executable without Node.js, follow the [Lean host instructions](l
 
 A single-desktop SSH terminal for a modern mobile browser. The Go WebAssembly worker runs SSH, checks an ED25519 host fingerprint and requests a WebAuthn signature from the page. The Node service serves static files and pipes binary WebSocket data to one loopback SSH port. It has no SSH identity. OpenSSH verifies the signature and runs tmux.
 
-## Try the prebuilt ZIP
+## Optional Node development host
 
 Use a trusted Linux desktop, Node 22 or newer, tmux on the non-interactive shell PATH and a running OpenSSH server with ECDSA-SK and WebAuthn signature support. Use a regular, non-root account. Choose a test account first. The WebAuthn credential must support ES256 and user presence. Encrypted profile storage additionally requires WebAuthn PRF and user verification. The app does not verify Titan brand attestation.
 
-From the extracted relay directory run
+From a Git checkout with the browser assets built, run
 
 ```sh
 npm ci --omit=dev
@@ -22,15 +41,15 @@ Open http://localhost:8787 on the desktop for a local test. PORT changes the lis
 
 ## Codex sessions and chat
 
-Install and sign in to a recent Codex CLI as the SSH user on the desktop. With WSL, use the same Linux distribution and account as sshd. Check that `codex app-server --help` and `tmux -V` work on the noninteractive SSH PATH. The login shell must understand POSIX case syntax. OpenSSH must allow two simultaneous session channels (MaxSessions at least 2).
+Install and sign in to a recent Codex CLI as the SSH user on the desktop. With WSL, use the same Linux distribution and account as sshd. Check that `codex app-server proxy --help` and `tmux -V` work on the noninteractive SSH PATH. The login shell must understand POSIX case syntax. OpenSSH must allow two simultaneous session channels (MaxSessions at least 2).
 
-**Upgrading a tmux-only key** — keep a recovery login open. Unlock your existing profile, select **Public key** and copy the updated line. Replace only the old matching Relay line in `~/.ssh/authorized_keys`. Preserve other keys and all generated restrictions. Do not append a duplicate, since OpenSSH may select the old entry first. The key material and encrypted profile stay the same. An older forced tmux command can still run the terminal but cannot start the app server.
+**Upgrading a tmux-only or stdio key** — keep a recovery login open. Unlock your existing profile, select **Public key** and copy the updated line. Replace only the old matching Relay line in `~/.ssh/authorized_keys`. Preserve other keys and all generated restrictions. Do not append a duplicate, since OpenSSH may select the old entry first. The key material and encrypted profile stay the same. The updated entry starts the persistent server automatically. Older Relay commands support the terminal only with this client.
 
-After login, Relay shows the host's non-archived interactive sessions, newest updates first. Search covers loaded pages. Open a session to read its history. Sending a message resumes it. **New** accepts an optional absolute host project directory. Tap the arrow or use Ctrl/Cmd+Enter to send. **Stop** interrupts an active turn. One turn can be active in the GUI at a time. Switch to **Terminal** for the existing tmux session and **Chat** to return. Avoid editing the same thread from two clients at once.
+After login, Relay shows the host's non-archived interactive sessions, newest updates first. Search covers loaded pages. Open a session to read its history. Sending a message resumes it. **New** accepts an optional absolute host project directory. Tap the arrow or use Ctrl/Cmd+Enter to send. **Stop** interrupts an active turn. Open **Sessions** and select another thread or **New** to run concurrent turns. Each thread has its own draft, approval state and Stop target. Running sessions appear first. Open one after reconnecting to rejoin the live stream. Switch to **Terminal** for the existing tmux session and **Chat** to return. Avoid editing the same thread from two clients at once.
 
-One authenticated SSH connection carries two channels. The PTY runs tmux. Only the exact SSH command relay-codex selects the second path, which runs `codex app-server --listen stdio://` without a PTY. The server opens no additional listening port. The app server uses the host account's Codex credentials, permissions and sandbox configuration. Review those settings before connecting. This is full desktop account access.
+One authenticated SSH connection carries two channels. The PTY runs tmux. Only the exact SSH command relay-codex selects the second path, which starts a dedicated detached tmux server with `tmux -L relay-codex` and uses `codex app-server proxy` to attach to the local Unix socket at `$CODEX_HOME/relay.sock` (default `~/.codex/relay.sock`). The server opens no additional listening port. The app server uses the host account's Codex credentials, permissions and sandbox configuration. Review those settings before connecting. This is full desktop account access.
 
-Relay displays plain text, command activity and changed paths. It handles supported command and file approval prompts with an explicit decision. Unsupported interactions can require the CLI. No drafts or transcripts are saved in Relay browser storage. Codex maintains history on the host. Detach closes both SSH channels. tmux persists, while an active app-server turn may be interrupted. Finish or stop it before detaching. The client limits each incoming protocol line to 16 MiB, so very large histories may require the CLI.
+Relay displays plain text, command activity and changed paths. It handles supported command and file approval prompts with an explicit decision. Unsupported interactions can require the CLI. No drafts or transcripts are saved in Relay browser storage. Codex maintains history on the host. Detach or close the PWA to leave turns running. Work requiring approval may pause or fail until a client can respond. The host, WSL distribution and tmux server must stay running. Reboot, WSL shutdown or terminating the server interrupts turns. Use `tmux -L relay-codex ls` to inspect the server. After work finishes, `tmux -L relay-codex kill-session -t host` stops it. Closing the regular terminal does not stop it. The client limits each incoming protocol frame to 16 MiB, so very large histories may require the CLI.
 
 ### Terminal controls
 

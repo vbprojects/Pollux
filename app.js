@@ -230,9 +230,9 @@ async function dispatch(event, value, source = state.epoch) {
       case "restoreLegacy":
       case "restore":
         credential = value.credential;
-        if (credential.key.startsWith(auth.legacyLine))
-          credential.key =
-            auth.keyLine + credential.key.slice(auth.legacyLine.length);
+        for (const old of [auth.legacyLine, auth.stdioLine])
+          if (credential.key.startsWith(old))
+            credential.key = auth.keyLine + credential.key.slice(old.length);
         bridge.value = value.bridge || "";
         user.value = value.user;
         pin.value = value.pin;

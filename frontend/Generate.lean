@@ -48,11 +48,19 @@ def sshLength (n : Nat) : Array UInt8 :=
 def sshString (s : String) := sshLength s.utf8ByteSize ++ s.toUTF8.data
 def sshHeader := sshString sshType ++ sshString "nistp256" ++ sshLength 65
 def rpcCommand := "relay-codex"
-def forced := "case $SSH_ORIGINAL_COMMAND in " ++ rpcCommand ++
+def oldForced := "case $SSH_ORIGINAL_COMMAND in " ++ rpcCommand ++
   ") exec codex app-server --listen stdio:// ;; *) exec " ++ tmux ++ " ;; esac"
 def legacyLine := "from=\"127.0.0.1\",restrict,pty,command=\"" ++ tmux ++ "\" " ++ sshType ++ " "
 
-def keyLine := legacyLine.replace tmux forced
+-- Isolate app-server from the interactive terminal's tmux server.
+-- Only a fixed command reaches the private socket. Never eval SSH input.
+def persistent :=
+  "s=${CODEX_HOME:-$HOME/.codex}/relay.sock; " ++
+  "tmux -L relay-codex -f /dev/null new-session -d -s host codex app-server --listen \"unix://$s\" 2>/dev/null; " ++
+  "i=0; while [ ! -S \"$s\" ] && [ $i -lt 60 ]; do i=$((i+1)); sleep .1; done; " ++
+  "exec codex app-server proxy --sock \"$s\""
+def stdioLine := legacyLine.replace tmux oldForced
+def keyLine := stdioLine.replace "exec codex app-server --listen stdio://" (persistent.replace "\"" "\\\"")
 
 def config : Json := json% {
   bindings: $(bindings.map Binding.json), scene: $(Landscape.scene),
@@ -83,7 +91,7 @@ def config : Json := json% {
         residentKey:"discouraged",userVerification:"discouraged"}
     },
     algorithm:{name:"ECDSA",namedCurve:"P-256"},
-    keyHeader: $(sshHeader.toList.map UInt8.toNat), keyLine: $keyLine, legacyLine: $legacyLine
+    keyHeader: $(sshHeader.toList.map UInt8.toNat), keyLine: $keyLine, legacyLine: $legacyLine, stdioLine: $stdioLine
   },
   terminal: {rows:24,cols:80,cursorBlink:true,theme:{background:"#10121b",cursor:"#b99aff",green:"#72d8af",black:"#181a26",yellow:"#ffd08b",blue:"#91baff",magenta:"#c7a6ff"}}
 }

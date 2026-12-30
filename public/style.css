@@ -693,3 +693,27 @@ nav {
 #session.short #message {
   height: 50px;
 }
+#session .thread.running {
+  border-color: #305149;
+  background: #172a2b;
+}
+.thread.running b {
+  display: block;
+  color: #85e6bd;
+  font: 600 12px system-ui;
+  margin-top: 7px;
+}
+.thread.running b::before {
+  content: "● ";
+  font-size: 10px;
+}
+#session .thread.waiting {
+  border-color: #715337;
+  background: #302624;
+}
+.thread.waiting b {
+  color: #ffc699;
+}
+#workspace #sessionsLabel {
+  font-size: 16px;
+}

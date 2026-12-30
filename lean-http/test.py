@@ -55,14 +55,15 @@ def receive(sock):
     return tag, readn(sock, n)
 
 
-class Server(unittest.TestCase):
+class Bridge(unittest.TestCase):
+    extra_env = {}
     @classmethod
     def setUpClass(cls):
         cls.desktop = socket.create_server(("127.0.0.1", 0))
         cls.desktop.settimeout(4)
         cls.addClassCleanup(cls.desktop.close)
         cls.proc = subprocess.Popen([BINARY], cwd=ROOT,
-            env={"PATH": "/nonexistent", "SSH_PORT": str(cls.desktop.getsockname()[1])})
+            env={"PATH": "/nonexistent", "SSH_PORT": str(cls.desktop.getsockname()[1]), **cls.extra_env})
         cls.addClassCleanup(cls.stop)
         for _ in range(100):
             if cls.proc.poll() is not None:
@@ -79,10 +80,10 @@ class Server(unittest.TestCase):
         cls.proc.terminate()
         cls.proc.wait(timeout=3)
 
-    def tunnel(self):
+    def tunnel(self, upgrade=UPGRADE):
         ws = socket.create_connection(ADDRESS, timeout=5)
         self.addCleanup(ws.close)
-        ws.sendall(UPGRADE)
+        ws.sendall(upgrade)
         reply = b""
         while not reply.endswith(b"\r\n\r\n"):
             reply += readn(ws, 1)
@@ -93,6 +94,20 @@ class Server(unittest.TestCase):
         self.addCleanup(desktop.close)
         return ws, desktop
 
+
+class Pages(Bridge):
+    extra_env = {"RELAY_HOST":"desktop.example.ts.net","RELAY_UI_HOST":"vbprojects.github.io"}
+
+    def test_separate_origin(self):
+        req = UPGRADE.replace(b"http://localhost:8791", b"https://vbprojects.github.io").replace(
+            b"localhost:8791", b"desktop.example.ts.net")
+        for bad in [b"vbprojects.github.io.example", b"desktop.example.ts.net", b"other.github.io"]:
+            self.assertNotIn(b"101 Switching", exchange(req.replace(b"vbprojects.github.io", bad)))
+        self.assertNotIn(b"101 Switching", exchange(req.replace(b"desktop.example.ts.net", b"vbprojects.github.io")))
+        self.tunnel(req)
+
+
+class Server(Bridge):
     def test_upgrade_denials(self):
         for before, after in [(b"Origin: http://localhost:8791\r\n",b""),
                 (b"Origin:", b"Origin: http://localhost:8791\r\nOrigin:"),

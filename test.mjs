@@ -24,7 +24,7 @@ try {
   writeFileSync(
     dir + "/codex",
     `#!/bin/sh
-if [ "$1" = app-server ]; then exec "${process.execPath}" "${process.cwd()}/frontend/fixture.mjs"; fi
+if [ "$1" = app-server ]; then exec "${process.execPath}" "${process.cwd()}/frontend/fixture.mjs" "$2"; fi
 echo "CODEX-START $*"
 while IFS= read -r line; do echo "SUBMITTED $line"; done
 `,
@@ -42,7 +42,7 @@ AuthenticationMethods publickey
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 DisableForwarding yes
-SetEnv TMUX_TMPDIR=${dir} PATH=${dir}:${tmux.slice(0, -5)}:/usr/bin:/bin
+SetEnv CODEX_HOME=${dir} TMUX_TMPDIR=${dir} PATH=${dir}:${tmux.slice(0, -5)}:/usr/bin:/bin
 LogLevel VERBOSE
 `,
   );
@@ -159,10 +159,27 @@ LogLevel VERBOSE
   await sendChat("approval test");
   await page.waitForSelector("#approval button");
   assert.match(await page.innerText("#approval"), /git status/);
+  await page.click("#back");
+  await page.locator(".thread:not(.running)").first().click();
+  await sendChat("stop test");
+  await page.click("#back");
+  assert.equal(await page.locator(".thread.running").count(), 2);
+  await shot("concurrent");
+  await page.click(".thread.waiting");
   await page.click("#approval button");
   await page.waitForSelector("#interrupt", { state: "hidden" });
-  assert.match(await page.innerText("#timeline"), /Received your message/);
+  assert.ok(await page.isHidden("#approval"));
   await page.click("#back");
+  await page.reload();
+  await page.click("#unlock");
+  assert.equal(await connect(), "");
+  await page.click(".thread.running");
+  await page.click("#interrupt");
+  await page.waitForSelector("#interrupt", { state: "hidden" });
+  await page.click("#back");
+  console.log(
+    "Concurrent turns, background approval, reload and scoped stop passed",
+  );
   await page.click("#newChat");
   await page.fill("#directory", "/home/me/relay");
   await sendChat("stop test");
@@ -367,6 +384,12 @@ exec /bin/sh "$@"
   bridge?.kill();
   try {
     execFileSync("tmux", ["kill-server"], { env, stdio: "ignore" });
+  } catch {}
+  try {
+    execFileSync("tmux", ["-L", "relay-codex", "kill-server"], {
+      env,
+      stdio: "ignore",
+    });
   } catch {}
   rmSync(dir, { recursive: true, force: true });
 }

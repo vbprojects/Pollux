@@ -1,4 +1,4 @@
-// One app-server instance per authenticated SSH connection. No web requests,
+// SSH attaches to a persistent app-server. No web requests,
 // HTML interpretation, or local transcript persistence.
 const $ = (id) => document.getElementById(id);
 function node(tag, text) {
@@ -9,6 +9,13 @@ function node(tag, text) {
 const title = (t) => t.name || t.preview || "Untitled session";
 
 export function createChat(write) {
+  // Keep live turn IDs and unanswered requests independent of the visible pane.
+  const running = new Map(),
+    approvals = new Map(),
+    completed = new Map();
+  const turnFor = (id) => running.get(id);
+  const waiting = (id) =>
+    Array.from(approvals.values()).find((m) => m.params.threadId === id);
   const pending = new Map(),
     items = new Map(),
     changes = new Map(),
@@ -20,13 +27,13 @@ export function createChat(write) {
     disposed = false,
     offline = false,
     ready = false,
-    loading = false;
+    loading = false,
+    poll;
   let threads = [],
     cursor,
     current,
     resumed = false,
     busy = false,
-    turnId,
     approval;
   const emit = (obj) => {
     if (!disposed && !offline) write(JSON.stringify(obj));
@@ -61,7 +68,8 @@ export function createChat(write) {
     if (disposed || offline) return;
     offline = true;
     ready = busy = false;
-    turnId = null;
+    running.clear();
+    approvals.clear();
     clearApproval();
     settle(reason);
     if (!threads.length)
@@ -73,21 +81,31 @@ export function createChat(write) {
   }
   function controls() {
     if (disposed) return;
+    const turnId = turnFor(current?.id);
     $("newChat").disabled = !ready || busy;
     $("refresh").disabled = $("older").disabled = !ready || loading;
-    $("sendChat").disabled = !ready || busy || !message.value.trim();
+    $("sendChat").disabled =
+      !ready || busy || !!turnId || !message.value.trim();
     $("sendChat").hidden = !!turnId;
     $("interrupt").hidden = !turnId;
     $("back").disabled = busy;
     $("directory").disabled = busy;
-    $("progress").textContent = busy ? (turnId ? "Working…" : "Opening…") : "";
+    $("progress").textContent = busy ? "Opening…" : turnId ? "Working…" : "";
     for (const row of list.children)
       if (row.tagName === "BUTTON") row.disabled = busy;
   }
   function renderList() {
     list.replaceChildren();
     const query = $("search").value.trim().toLowerCase();
-    for (const t of threads) {
+    const active = (t) => running.has(t.id) || t.status?.type === "active";
+    const ordered = threads
+      .slice()
+      .sort((a, b) => Number(active(b)) - Number(active(a)));
+    const count = ordered.filter(active).length;
+    $("sessionsLabel").textContent = count
+      ? "Sessions · " + count + " active"
+      : "Sessions";
+    for (const t of ordered) {
       if (![title(t), t.preview, t.cwd].join(" ").toLowerCase().includes(query))
         continue;
       const row = node("button", "");
@@ -101,6 +119,12 @@ export function createChat(write) {
         node("span", title(t)),
         node("small", (t.cwd?.split("/").pop() || "/") + "  ·  " + date),
       );
+      if (active(t)) {
+        row.classList.add("running");
+        const asked = waiting(t.id) || t.status?.activeFlags?.length;
+        row.append(node("b", asked ? "Needs input" : "Running"));
+        row.classList.toggle("waiting", !!asked);
+      }
       row.onclick = () => open(t.id);
       list.append(row);
     }
@@ -119,7 +143,8 @@ export function createChat(write) {
     controls();
   }
   async function refresh(more = false) {
-    if (loading || !ready) return;
+    if (loading || !ready || disposed) return;
+    clearTimeout(poll);
     loading = true;
     renderList();
     try {
@@ -135,7 +160,21 @@ export function createChat(write) {
           [...(more ? threads : []), ...result.data].map((t) => [t.id, t]),
         ).values(),
       ];
+      for (const [id] of running) {
+        if (!threads.some((t) => t.id === id))
+          threads.push(
+            id === current?.id
+              ? current
+              : { id, name: "Active session", updatedAt: Date.now() / 1000 },
+          );
+      }
       cursor = result.nextCursor;
+      // Restored sessions stream after resume. Poll unopened sessions for completion.
+      if (
+        !more &&
+        threads.some((t) => t.status?.type === "active" && !running.has(t.id))
+      )
+        poll = setTimeout(() => refresh(), 15000);
     } catch (e) {
       report(e.message);
     } finally {
@@ -160,7 +199,7 @@ export function createChat(write) {
     else if (kind === "mcpToolCall")
       text = item.server + " / " + item.tool + " · " + item.status;
     else return;
-    if (!history && kind === "fileChange") {
+    if (kind === "fileChange") {
       if (item.status === "inProgress") changes.set(item.id, item.changes);
       else changes.delete(item.id);
     }
@@ -183,7 +222,11 @@ export function createChat(write) {
     if (follow) timeline.scrollTop = timeline.scrollHeight;
   }
   function show(thread) {
+    clearApproval();
     current = thread;
+    const live = thread.turns?.findLast((t) => t.status === "inProgress");
+    if (live) running.set(thread.id, live.id);
+    else if (thread.status?.type === "idle") running.delete(thread.id);
     $("workspace").classList.add("open");
     $("emptyChat").hidden = true;
     $("chatView").hidden = false;
@@ -198,6 +241,7 @@ export function createChat(write) {
       if (turn.error) timeline.append(node("p", turn.error.message));
     }
     timeline.scrollTop = timeline.scrollHeight;
+    displayApproval();
     renderList();
   }
   async function open(id) {
@@ -207,12 +251,19 @@ export function createChat(write) {
     controls();
     report();
     try {
-      const t = id
-        ? (await request("thread/read", { threadId: id, includeTurns: true }))
-            .thread
-        : {};
+      let live =
+        id &&
+        (running.has(id) ||
+          threads.find((t) => t.id === id)?.status?.type === "active");
+      let t =
+        id && !live
+          ? (await request("thread/read", { threadId: id, includeTurns: true }))
+              .thread
+          : {};
+      live = live || t.status?.type === "active";
+      if (live) t = (await request("thread/resume", { threadId: id })).thread;
       if (disposed) return;
-      resumed = false;
+      resumed = !!live;
       message.value = drafts.get(id) || "";
       show(t);
     } catch (e) {
@@ -222,18 +273,34 @@ export function createChat(write) {
       controls();
     }
   }
-  function finish(turn) {
-    turnId = null;
-    busy = false;
-    clearApproval();
-    controls();
-    if (turn.error) report(turn.error.message);
-    else if (turn.status === "interrupted") report("Turn stopped.");
+  function started(id, turn) {
+    if (completed.get(id) === turn.id) return;
+    running.set(id, turn.id);
+    if (!threads.some((t) => t.id === id) && current?.id === id)
+      threads.unshift(current);
+    renderList();
+    displayApproval();
+  }
+  function finish(id, turn) {
+    if (running.has(id) && running.get(id) !== turn.id) return;
+    completed.set(id, turn.id);
+    running.delete(id);
+    for (const [key, m] of approvals)
+      if (m.params.threadId === id) approvals.delete(key);
+    const row = threads.find((t) => t.id === id);
+    if (row) row.status = { type: "idle" };
+    if (id === current?.id) {
+      clearApproval();
+      if (turn.error) report(turn.error.message);
+      else if (turn.status === "interrupted") report("Turn stopped.");
+    }
+    renderList();
     refresh();
   }
   async function send() {
     const text = message.value;
-    if (!current || !ready || busy || !text.trim()) return;
+    if (!current || !ready || busy || running.has(current.id) || !text.trim())
+      return;
     const cwd = $("directory").value.trim();
     if (!current.id && cwd && !cwd.startsWith("/"))
       return report("Use an absolute path on the host.");
@@ -250,6 +317,10 @@ export function createChat(write) {
         resumed = true;
         drafts.delete(id);
         show(thread);
+        if (running.has(thread.id))
+          return report(
+            "Already running. Your draft is ready for the next turn.",
+          );
       }
       const { turn } = await request("turn/start", {
         threadId: current.id,
@@ -257,15 +328,16 @@ export function createChat(write) {
       });
       if (disposed) return;
       if (message.value === text) message.value = "";
-      if (!current.name && !current.preview) $("title").textContent = text;
-      if (busy) {
-        turnId = turn.id;
-        controls();
+      if (!current.name && !current.preview) {
+        current.preview = text;
+        $("title").textContent = text;
       }
+      started(current.id, turn);
     } catch (e) {
+      report(e.message);
+    } finally {
       busy = false;
       controls();
-      report(e.message);
     }
   }
   function clearApproval() {
@@ -282,16 +354,20 @@ export function createChat(write) {
       );
       return;
     }
+    approvals.set(id, { id, method, params: p });
+    displayApproval();
+    renderList();
+  }
+  function displayApproval() {
+    const next = waiting(current?.id);
     if (
+      !next ||
       approval != null ||
-      !busy ||
-      !turnId ||
-      p.turnId !== turnId ||
-      p.threadId !== current?.id
-    ) {
-      emit({ id, result: { decision: "decline" } });
+      next.params.turnId !== turnFor(current?.id)
+    )
       return;
-    }
+    const { id, method, params: p } = next;
+    const command = method === "item/commandExecution/requestApproval";
     approval = id;
     const panel = $("approval");
     panel.hidden = false;
@@ -311,9 +387,16 @@ export function createChat(write) {
     const button = (label, decision) => {
       const b = node("button", label);
       b.onclick = () => {
-        if (approval === id) {
+        if (
+          approval === id &&
+          current?.id === p.threadId &&
+          turnFor(p.threadId) === p.turnId &&
+          approvals.delete(id)
+        ) {
           clearApproval();
           emit({ id, result: { decision } });
+          displayApproval();
+          renderList();
         }
       };
       panel.append(b);
@@ -334,7 +417,7 @@ export function createChat(write) {
     if (disposed || offline) return;
     if (!line)
       return fail(
-        "Codex unavailable. Check the host CLI and replace the old Relay authorized_keys entry with the updated public key. Terminal is still available.",
+        "Persistent Codex unavailable. Check codex app-server proxy on the host and replace the old Relay authorized_keys entry. Terminal is still available.",
       );
     try {
       const msg = JSON.parse(line);
@@ -349,8 +432,21 @@ export function createChat(write) {
         return;
       }
       const p = msg.params;
-      if (msg.method === "serverRequest/resolved" && p.requestId === approval)
-        clearApproval();
+      if (msg.method === "serverRequest/resolved") {
+        approvals.delete(p.requestId);
+        if (p.requestId === approval) clearApproval();
+        displayApproval();
+        renderList();
+        return;
+      }
+      if (msg.method === "turn/started") return started(p.threadId, p.turn);
+      if (msg.method === "turn/completed") return finish(p.threadId, p.turn);
+      if (msg.method === "thread/status/changed") {
+        const t = threads.find((t) => t.id === p.threadId);
+        if (t) t.status = p.status;
+        renderList();
+        return;
+      }
       if (!current?.id || p?.threadId !== current.id) return;
       switch (msg.method) {
         case "item/started":
@@ -359,14 +455,6 @@ export function createChat(write) {
           break;
         case "item/agentMessage/delta":
           showItem({ type: "agentMessage", id: p.itemId, text: p.delta }, true);
-          break;
-        case "turn/started":
-          turnId = p.turn.id;
-          busy = true;
-          controls();
-          break;
-        case "turn/completed":
-          if (!turnId || turnId === p.turn.id) finish(p.turn);
           break;
         case "error":
           report(p.error.message);
@@ -394,7 +482,9 @@ export function createChat(write) {
   };
   $("interrupt").onclick = async () => {
     try {
-      await request("turn/interrupt", { threadId: current.id, turnId });
+      const threadId = current.id,
+        turnId = turnFor(threadId);
+      if (turnId) await request("turn/interrupt", { threadId, turnId });
     } catch (e) {
       report(e.message);
     }
@@ -418,9 +508,13 @@ export function createChat(write) {
     },
     dispose() {
       disposed = true;
+      clearTimeout(poll);
       settle("Detached");
       clearApproval();
       drafts.clear();
+      running.clear();
+      approvals.clear();
+      completed.clear();
       items.clear();
       changes.clear();
       threads = [];
