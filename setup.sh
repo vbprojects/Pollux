@@ -179,7 +179,7 @@ if ((apps_only)); then
   exit
 fi
 if [[ ! -x $src/lean-http/pollux-apps || ! -x $src/lean-http/relay-http || ! -f $src/public/ssh.wasm ]]; then
-  url=https://vbprojects.github.io/Pollux/downloads
+  url=https://github.com/vbprojects/Pollux/releases/latest/download
   archive=pollux-$target.tar.gz
   fetch "$url/SHA256SUMS" "$tmp/sums"
   fetch "$url/$archive" "$tmp/package"

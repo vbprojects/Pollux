@@ -2,11 +2,11 @@
 
 ## Set up Windows
 
-[Standalone Windows x64 ZIP](https://vbprojects.github.io/Pollux/downloads/pollux-windows-native-x86_64.zip) · [Checksums](https://vbprojects.github.io/Pollux/downloads/SHA256SUMS) · [Windows setup](windows/standalone/README.md)
+[Standalone Windows x64 ZIP](https://github.com/vbprojects/Pollux/releases/latest/download/pollux-windows-native-x86_64.zip) · [Checksums](https://github.com/vbprojects/Pollux/releases/latest/download/SHA256SUMS) · [Windows setup](windows/standalone/README.md)
 
 Extract the ZIP and open regular PowerShell in the Pollux folder. Run `.\Pollux.ps1 -Install -Deps`, follow the printed Codex login instructions, then run `.\Pollux.ps1`. Open the printed URL and scan the startup QR using **Pair with QR code**. The embedded SSH endpoint and PowerShell terminals use Windows directly. No Cygwin, WSL or OpenSSH service is needed.
 
-The [compatibility ZIP](https://vbprojects.github.io/Pollux/downloads/pollux-windows-x86_64.zip) retains the [Cygwin and WSL backends](windows/README.md).
+The [compatibility ZIP](https://github.com/vbprojects/Pollux/releases/latest/download/pollux-windows-x86_64.zip) retains the [Cygwin and WSL backends](windows/README.md).
 
 ## Windows startup and Tailscale
 
@@ -173,3 +173,9 @@ See [rattle/README.md](rattle/README.md) for the standalone, loopback-only HTTP 
 ## Native Lean SSH bridge
 
 [Native setup](lean-http/README.md) covers the Lean-to-C desktop host. It serves the PWA and forwards binary WebSockets to loopback OpenSSH on port 22 by default. Run ./lean-http/relay-http and visit http://localhost:8791/. The host needs OpenSSL 3 and runs without Node.js.
+
+## Publishing a release
+
+Add release notes at `releases/vX.Y.Z.md` and set `VERSION` to the same new tag (for example `v0.1.0`) in the same commit on main. Actions builds and tests every target, verifies the packages, then creates the tag and GitHub release at that commit. Do not pre-create the tag. For an infrastructure failure, rerun failed jobs on the original run. Existing tags are never updated.
+
+Routine pushes with the same version update the browser on Pages and mirror the published host downloads. These pushes also test native builds independently.

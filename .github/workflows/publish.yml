@@ -1,4 +1,4 @@
-name: Build Pollux and deploy Pages
+name: Build, release and deploy Pollux
 on:
   push:
     branches: [main]
@@ -10,9 +10,26 @@ permissions:
 jobs:
   web:
     runs-on: ubuntu-24.04
+    outputs:
+      publish: ${{ steps.version.outputs.publish }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v6
+      - name: Check for a new release version
+        id: version
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(cat VERSION)
+          [[ $tag =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && -s releases/$tag.md ]]
+          refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" --jq '.[].ref')
+          if grep -Fxq "refs/tags/$tag" <<< "$refs"; then
+            [[ $(gh release view "$tag" --json isDraft --jq .isDraft) == false ]]
+            echo publish=false >> "$GITHUB_OUTPUT"
+          else
+            echo publish=true >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -40,7 +57,7 @@ jobs:
             target: linux-x86_64
           - os: ubuntu-24.04-arm
             target: linux-arm64
-          - os: macos-15
+          - os: macos-26
             target: macos-arm64
           - os: macos-15-intel
             target: macos-x86_64
@@ -124,8 +141,36 @@ jobs:
             pollux-windows-native-x86_64.zip
             SHA256SUMS
           if-no-files-found: error
+  release:
+    needs: [web, host, windows]
+    if: needs.web.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency: pollux-release
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: pollux-*
+          path: dist
+      - name: Verify all six host packages
+        run: bash .github/package-release.sh
+      - name: Publish the tested commit and verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(cat VERSION)
+          gh release create "$tag" release/* --target "$GITHUB_SHA" \
+            --title "Pollux $tag" --notes-file "releases/$tag.md" --latest
   deploy:
-    needs: [host, windows]
+    needs: [web, release]
+    if: >-
+      always() && !cancelled() && github.ref == 'refs/heads/main' &&
+      needs.web.result == 'success' &&
+      (needs.web.outputs.publish == 'false' || needs.release.result == 'success')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -141,19 +186,13 @@ jobs:
         with:
           name: browser
           path: public
-      - uses: actions/download-artifact@v7
-        with:
-          pattern: pollux-*
-          path: dist
-      - name: Publish setup script and verified host downloads
+      - name: Mirror published downloads for existing Pages links
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir public/downloads
-          cp setup.sh public/
-          for package in dist/pollux-*; do
-            (cd "$package" && sha256sum -c SHA256SUMS)
-            cp "$package"/pollux-* public/downloads/
-            cat "$package"/SHA256SUMS >> public/downloads/SHA256SUMS
-          done
+          gh release download "$(cat VERSION)" --dir public/downloads
+          (cd public/downloads && sha256sum --strict -c SHA256SUMS)
+          cp public/downloads/setup.sh public/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public
