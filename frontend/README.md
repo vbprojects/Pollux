@@ -20,7 +20,7 @@ This checks the proofs, emits C, compiles for wasm32, regenerates the configurat
 
 ## Verification boundary
 
-The theorems cover specific controller decisions. For example, signing requires the verified phase and a challenge, saving requires the sealing phase and a sealed event, and terminal input requires the online phase. A completion with a different operation ID is ignored. IDs wrap after 2³² increments, so a pending operation must expire before its ID is reused.
+The theorems cover specific controller decisions. The version 2 vault identity check requires different SSH and platform passkey IDs. The JavaScript adapter supplies the comparison and checks the platform attachment. Version 1 decrypts with the original SSH credential for migration. For example, signing requires the verified phase and a challenge, saving requires the sealing phase and a sealed event, and terminal input requires the online phase. A completion with a different operation ID is ignored. IDs wrap after 2³² increments, so a pending operation must expire before its ID is reused.
 
 These properties assume the adapters report events accurately, preserve operation IDs and execute the selected commands. The proofs do not establish the correctness of the compiler, browser, generated bindings, JavaScript effects, Go SSH stack, xterm.js or cryptographic implementations. A compromised origin can change the application. Protect the host and serve it privately over trusted HTTPS for remote use.
 

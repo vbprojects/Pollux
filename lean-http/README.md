@@ -61,7 +61,7 @@ RELAY_HOST switches the expected browser origin to exactly https:// followed by 
 2. Enter your desktop username and only the SHA256:… field from the trusted desktop command above.
 3. Select Register key and choose your physical Titan via USB or NFC. This creates a new ES256 WebAuthn credential. Existing ssh-keygen handles cannot be imported. SSH requests user presence. Relay does not verify manufacturer attestation.
 4. Copy the entire generated line through a trusted channel and append it to your own ~/.ssh/authorized_keys on the desktop. Preserve all key options. Use mode 700 for ~/.ssh and 600 for authorized_keys. Keep your existing recovery login.
-5. Choose **Encrypt & save** to remember this profile. Verify with the same security key. Otherwise keep the tab open.
+5. Choose **Encrypt & save** to remember this profile. Create a device passkey and verify it with your screen lock. Without a compatible passkey, keep the tab open.
 6. Connect, touch the key and use the relay tmux session. Detach leaves it running. Reconnect and touch the key again to resume. You can start Codex from this terminal if installed.
 
 ## Codex sessions and chat
@@ -87,13 +87,17 @@ These shortcuts assume tmux's default Ctrl+B bindings and bottom status line. Ne
 
 ## Local profile encryption
 
-Choose **Encrypt & save** after registering, or **Save changes** after editing an unlocked profile. Each save or unlock requires WebAuthn PRF and user verification, typically a security key PIN. Unlocking and SSH sign-in are separate operations. **Lock** clears the displayed profile and terminal. Saved profiles lock on reload, on page exit and after five idle minutes on the connection form. Browser timers may be delayed in the background. Detach before locking. Connected sessions stay active until disconnected.
+The Titan signs SSH requests. It needs ES256 and user presence. Profile encryption uses a separate platform passkey with WebAuthn PRF and required user verification. The Titan itself can lack PRF.
 
-Relay uses the PRF result with HKDF-SHA-256 to derive a non-exportable AES-256-GCM key in Web Crypto. Each save generates a fresh 32-byte salt and 12-byte IV. The version, origin, credential ID and salt are bound to the encrypted record. The username, SSH fingerprint and OpenSSH public key line are encrypted. The storage entry `relay.profile.v1` leaves only version, credential ID, salt, IV and authenticated ciphertext visible. The credential ID selects the key at unlock. The PRF result and encryption key are never saved or sent to the SSH worker or server. The signing private key stays on the authenticator.
+Choose **Encrypt & save** after registering the Titan. Your device may prompt twice, once to create the Pollux profile passkey and again to check that it can derive an encryption key. Use your device PIN or biometrics for **Unlock with passkey** and **Save changes**. Connect still requires the Titan. Device passkeys can sync through your passkey provider. Relay keeps the encrypted profile in this browser and does not sync it.
 
-**Upgrading an older profile:** Open the same browser and origin. Existing plaintext data remains until you encrypt it successfully or choose **Setup guide → Forget local profile**. Check the fingerprint against the desktop before migrating. If the existing credential lacks PRF, a new registration may be needed. Old backups and browser history are outside Relay's control.
+**Existing encrypted profiles** — open the same browser and origin, unlock with the original security key and choose **Switch to device passkey**. The old record is replaced only after successful encryption. Cancelling leaves it intact. The SSH credential is unchanged. Older plaintext profiles can use **Encrypt & save** after verifying the fingerprint against the desktop. Their plaintext entries are removed after a successful save.
 
-Without a compatible browser and authenticator, new profiles are session-only. Closing the tab or reloading an unsaved registration requires enrolling again. Keep a separate recovery login. Losing the key, changing origin, clearing storage or losing the encrypted profile can require re-enrollment. Remove obsolete authorized_keys lines on the desktop to revoke access. Forgetting a local profile does not revoke it.
+Relay uses the PRF result with HKDF-SHA-256 to derive a non-exportable AES-256-GCM key in Web Crypto. Each save generates a fresh 32-byte salt and 12-byte IV. The version, origin, passkey ID and salt are bound to the encrypted record. Version 2 keeps the existing `relay.profile.v1` storage slot for atomic replacement. Only the version, passkey ID, salt, IV and authenticated ciphertext are visible. The SSH credential ID, public key line, username, bridge hostname and fingerprint are encrypted. Neither the PRF result nor the encryption key is sent to the worker or host.
+
+**Lock** clears the displayed profile and terminal. Saved profiles lock on reload, page exit and after five idle minutes on the connection form. Browser timers may be delayed in the background. Detach before locking. Connected sessions stay active until disconnected.
+
+Without a compatible device passkey, you can still connect in this tab. Closing an unsaved profile, losing the passkey, changing origin or clearing storage can require re-enrollment. Keep a recovery login. **Setup guide → Forget local profile** clears browser data. Remove the corresponding SSH public key on the host to revoke access. Remove an unused passkey separately in your device's passkey manager.
 
 Encryption protects a stored profile copied from the browser. It cannot protect an unlocked session, prevent rollback to an older valid record, or defend against malicious code served from the trusted origin. A terminal in tmux grants a full user shell. PRF support varies by browser, platform and key model. Virtual-key testing does not establish physical Titan compatibility.
 

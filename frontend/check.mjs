@@ -28,6 +28,10 @@ assert.deepEqual(actual, oracle);
 assert.equal(w.relay_metadata(0, 32, 12), 0);
 assert.equal(w.relay_metadata(1, 32, 12), 1);
 assert.equal(w.relay_metadata(1024, 32, 12), 0);
+for (const v of [0, 1, 2, 3]) {
+  assert.equal(w.relay_identity(v, 1), Number(v === 1));
+  assert.equal(w.relay_identity(v, 0), Number(v === 2));
+}
 assert.equal(w.relay_prf(0, 32), 0);
 assert.equal(w.relay_prf(1, 31), 0);
 assert.equal(w.relay_prf(1, 32), 1);

@@ -3,6 +3,7 @@
 import { config, controller, lean } from "./frontend/bridge.js";
 import {
   vaultName,
+  usesTitan,
   loadLegacy,
   forgetLegacy,
   prepareSave,
@@ -57,7 +58,14 @@ function resetIdle() {
 
 function render() {
   state.render($);
-  $("#storage").textContent = state.storage;
+  const old = usesTitan(saved);
+  $("#unlock").textContent = old
+    ? "Unlock with security key"
+    : "Unlock with passkey";
+  $("#storage").textContent = old
+    ? "This profile still uses your Titan. Save it with a device passkey to switch."
+    : state.storage;
+  if (old) $("#save").textContent = "Switch to device passkey";
   resetIdle();
 }
 
@@ -89,7 +97,6 @@ async function enroll(signal) {
   return {
     id: base64(result.rawId),
     key: auth.keyLine + base64(blob) + " relay@" + rpId,
-    supported: result.getClientExtensionResults().prf?.enabled !== false,
   };
 }
 
@@ -164,7 +171,7 @@ function storageUnchanged() {
 }
 function failure(e) {
   if (e.name === "NotAllowedError")
-    return "Verification cancelled or unavailable. PRF requires a compatible key, browser and PIN or biometric verification.";
+    return "Verification cancelled or unavailable. Check the selected authenticator and try again.";
   if (
     ["OperationError", "SyntaxError", "InvalidCharacterError"].includes(e.name)
   )
@@ -238,17 +245,14 @@ async function dispatch(event, value, source = state.epoch) {
         pin.value = value.pin;
         $("#pub").value = credential.key;
         status("");
+        if (name === "restore" && usesTitan(saved)) return done("edit");
         break;
       case "enroll": {
         render();
         const result = await enroll(begin());
-        return done(result.supported ? "enrolled" : "noPrf", {
-          id: result.id,
-          key: result.key,
-        });
+        return done("enrolled", result);
       }
       case "registered":
-      case "sessionOnly":
         credential = value;
         $("#pub").value = credential.key;
         break;
@@ -261,9 +265,13 @@ async function dispatch(event, value, source = state.epoch) {
       case "protect": {
         const data = profile();
         render();
-        return done("keyReady", await prepareSave(data, begin()));
+        return done("keyReady", await prepareSave(data, saved, begin()));
       }
       case "openVault":
+        if (usesTitan(saved))
+          status(
+            "Verify with the security key used to save this older profile.",
+          );
         render();
         return done("keyReady", await prepareOpen(saved, begin()));
       case "encrypt":

@@ -70,7 +70,7 @@ LogLevel VERBOSE
       options: {
         protocol: "ctap2",
         ctap2Version: "ctap2_1",
-        hasPrf: true,
+        hasPrf: false,
         hasUserVerification: true,
         isUserVerified: true,
         transport: "usb",
@@ -78,6 +78,24 @@ LogLevel VERBOSE
       },
     },
   );
+  const platform = (hasPrf) =>
+    cd.send("WebAuthn.addVirtualAuthenticator", {
+      options: {
+        protocol: "ctap2",
+        ctap2Version: "ctap2_1",
+        transport: "internal",
+        hasPrf,
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        automaticPresenceSimulation: true,
+      },
+    });
+  const device = await platform(true);
+  const ids = async (authenticatorId) =>
+    (
+      await cd.send("WebAuthn.getCredentials", { authenticatorId })
+    ).credentials.map((c) => c.credentialId);
   await page.goto(env.ORIGIN);
   assert.equal(
     await page.evaluate(() => document.documentElement.scrollWidth),
@@ -115,6 +133,14 @@ LogLevel VERBOSE
   };
   assert.equal(await page.evaluate(() => localStorage.length), 0);
   const initial = await save();
+  assert.ok(initial, await page.innerText("#status"));
+  const [sshId] = await ids(authenticatorId);
+  assert.ok(sshId);
+  assert.equal(initial.v, 2);
+  assert.notEqual(initial.id, sshId);
+  assert.deepEqual(await ids(device.authenticatorId), [initial.id]);
+  assert.ok(!JSON.stringify(initial).includes(sshId));
+  console.log("Saved with separate platform passkey and non-PRF USB key");
   assert.deepEqual(Object.keys(initial).sort(), [
     "ciphertext",
     "id",
@@ -275,6 +301,8 @@ exec /bin/sh "$@"
   await page.click("#detach");
   await page.fill("#user", "new-profile-name");
   const updated = await save();
+  assert.equal(initial.id, updated.id);
+  assert.deepEqual(await ids(device.authenticatorId), [initial.id]);
   assert.notEqual(initial.iv, updated.iv);
   assert.notEqual(initial.salt, updated.salt);
   assert.ok(!JSON.stringify(updated).includes("new-profile-name"));
@@ -313,7 +341,7 @@ exec /bin/sh "$@"
   assert.equal(await page.inputValue("#user"), "");
   console.log("Late Web Crypto completion after lock rejected");
 
-  // Simulate an older Relay profile containing a credential with PRF support.
+  // Simulate an older plaintext profile with the USB credential.
   await page.evaluate(
     ({ id, key, pin }) => {
       localStorage.clear();
@@ -321,7 +349,7 @@ exec /bin/sh "$@"
       localStorage.pin = pin;
       localStorage.user = "legacy-profile";
     },
-    { id: updated.id, key: keyLine, pin },
+    { id: sshId, key: keyLine, pin },
   );
   await page.reload();
   assert.match(await page.innerText("#storage"), /plaintext/);
@@ -360,6 +388,8 @@ exec /bin/sh "$@"
   await page.click("#reset");
   await page.waitForSelector("#register");
   assert.equal(await page.evaluate(() => localStorage.length), 0);
+  await cd.send("WebAuthn.removeVirtualAuthenticator", device);
+  await platform(false);
   await cd.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
   await cd.send("WebAuthn.addVirtualAuthenticator", {
     options: {
@@ -373,7 +403,9 @@ exec /bin/sh "$@"
   await page.click("#register");
   await page.waitForSelector("#pub");
   assert.equal(await page.evaluate(() => localStorage.length), 0);
-  assert.ok(await page.isDisabled("#save"));
+  assert.ok(await page.isEnabled("#save"));
+  assert.equal(await save(), null);
+  assert.match(await page.innerText("#status"), /PRF/);
   assert.ok(await page.isEnabled("#connect"));
   console.log(
     "Re-save, lock, migration, tamper rejection, reset and no-PRF checks passed",

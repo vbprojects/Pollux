@@ -9,11 +9,11 @@ inductive Phase where
   deriving Repr, DecidableEq
 
 inductive Profile where
-  | empty | legacy | temporary | unsupported | encrypted | edited
+  | empty | legacy | temporary | encrypted | edited
   deriving Repr, DecidableEq
 
 inductive Event where
-  | empty | legacy | ciphertext | unavailable | register | enrolled | noPrf
+  | empty | legacy | ciphertext | unavailable | register | enrolled
   | unlock | keyReady | decrypted | save | sealed | saved | failure | edit | lock | idle
   | leave | invalidated | connect | ready | verified | challenge | assertion
   | connected | rpc | request | output | input | resize | closed | detach | copy | forget
@@ -21,7 +21,7 @@ inductive Event where
 
 inductive Cmd where
   | ignore | showForm | restoreLegacy | wipe | block | enroll | registered
-  | sessionOnly | reveal | openVault | decrypt | restore | protect | encrypt | persist | saved
+  | reveal | openVault | decrypt | restore | protect | encrypt | persist | saved
   | failed | markEdited | launch | start | acceptHost | sign | submit
   | attach | receive | transmit | display | write | resize | disconnect | copy | forget
   deriving Repr, DecidableEq
@@ -66,7 +66,6 @@ def decideEvent (s : Phase) (p : Profile) (e : Event) : Cmd :=
   | .unavailable => if s == .boot then .block else .ignore
   | .register => if s == .fresh then .enroll else if s == .ready then .reveal else .ignore
   | .enrolled => if s == .enrolling then .registered else .ignore
-  | .noPrf => if s == .enrolling then .sessionOnly else .ignore
   | .unlock => if control s p .unlock then .openVault else .ignore
   | .keyReady => if s == .opening then .decrypt else if s == .protecting then .encrypt else .ignore
   | .decrypted => if s == .decrypting then .restore else .ignore
@@ -106,7 +105,7 @@ def advance (s : Phase) : Cmd → Phase
   | .protect => .protecting
   | .encrypt => .sealing
   | .persist => .committing
-  | .restoreLegacy | .registered | .sessionOnly | .restore | .saved | .disconnect => .ready
+  | .restoreLegacy | .registered | .restore | .saved | .disconnect => .ready
   | .failed => if s == .opening || s == .decrypting then .locked else if s == .enrolling then .fresh else .ready
   | .launch => .loading
   | .start => .checking
@@ -121,7 +120,6 @@ def profileAfter (p : Profile) : Cmd → Profile
   | .restoreLegacy => .legacy
   | .wipe | .restore | .saved => .encrypted
   | .registered => .temporary
-  | .sessionOnly => .unsupported
   | .markEdited => .edited
   | .forget => .empty
   | _ => p
@@ -161,7 +159,7 @@ def fromWorker : Event → Bool
 @[export relay_aside]
 def publicKeyVisible (visible : Bool) : Cmd → Bool
   | .wipe | .forget | .launch => false
-  | .sessionOnly | .registered => true
+  | .registered => true
   | .reveal => !visible
   | _ => visible
 
@@ -202,8 +200,13 @@ theorem persistGate (s p e) (h : decideEvent s p e = .persist) :
     s = .sealing ∧ e = .sealed := by
   cases e <;> simp [decideEvent] at h <;> (repeat' split at h) <;> simp_all
 
-theorem noUnsupportedSave (s) : decideEvent s .unsupported .save = .ignore := by
-  cases s <;> decide
+-- Only v1 may use the SSH credential itself to unlock the profile.
+@[export relay_identity]
+def vaultIdentity (version : UInt32) (same : Bool) : Bool :=
+  (version == 1 && same) || (version == 2 && !same)
+
+theorem separatePasskey (same) (h : vaultIdentity 2 same = true) : same = false := by
+  cases same <;> simp_all [vaultIdentity]
 
 theorem lockClearsEdits (s p) :
     advance s .wipe = .locked ∧ profileAfter p .wipe = .encrypted := by

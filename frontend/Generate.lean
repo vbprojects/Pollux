@@ -10,16 +10,15 @@ def labels {α : Type} [Repr α] (ofNat : Nat → α) (last : Nat) : Json :=
 
 def profileLabel : Profile → String
   | .legacy => "Older profile stored in plaintext. Encrypt it or use Setup guide to forget it."
-  | .encrypted => "Encrypted on this device · WebAuthn PRF"
+  | .encrypted => "Encrypted locally · Device passkey"
   | .edited => "Changes are in memory until you save."
-  | .unsupported => "PRF unavailable for this registration. Keep this tab open to reuse it."
-  | .temporary => "This tab only. Save with a PRF-capable security key."
+  | .temporary => "This tab only. Save with a device passkey to unlock with your screen lock."
   | .empty => ""
 
 def message : Cmd → String
   | .enroll => "Insert or tap your Titan security key."
-  | .registered | .sessionOnly => "Install the public key on your desktop before connecting."
-  | .openVault | .protect => "Verify with your security key for local storage."
+  | .registered => "Install the public key on your desktop before connecting."
+  | .openVault | .protect => "Verify with your device passkey."
   | .saved => "Profile encrypted. Use Lock when you step away."
   | .launch => "Checking desktop identity…"
   | .sign => "Desktop verified. Touch your Titan to sign in."
@@ -78,7 +77,12 @@ def config : Json := json% {
   },
   keys: $(keys), sessionLabel: $(" / tmux · " ++ sessionName), idleMs: 300000,
   vault: {
-    name: "relay.profile.v1", domain: "Relay SSH local profile", version: 1,
+    name: "relay.profile.v1", domain: "Relay SSH local profile", version: 2,
+    registration: {
+      pubKeyCredParams:[{type:"public-key",alg: -7},{type:"public-key",alg: -257}],
+      authenticatorSelection:{authenticatorAttachment:"platform",
+        residentKey:"required",requireResidentKey:true,userVerification:"required"}
+    },
     saltBytes: 32, ivBytes: 12, hkdf: {name:"HKDF",hash:"SHA-256"},
     cipher: {name:"AES-GCM",length:256}, tagBits:128,
     verification:"required", legacy:["credential","user","pin"]
@@ -86,7 +90,7 @@ def config : Json := json% {
   auth: {
     timeout:60000, verification:"discouraged", challengeBytes:32,
     registration: {
-      extensions:{prf:{}},pubKeyCredParams:[{type:"public-key",alg: -7}],
+      pubKeyCredParams:[{type:"public-key",alg: -7}],
       authenticatorSelection:{authenticatorAttachment:"cross-platform",
         residentKey:"discouraged",userVerification:"discouraged"}
     },

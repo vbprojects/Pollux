@@ -33,9 +33,7 @@
           <h1>Connect to desktop</h1>
           <p id="subtitle">Access Codex and your terminal over SSH.</p>
           <div id="locked" hidden>
-            <button class="primary" id="unlock">
-              Unlock with security key
-            </button>
+            <button class="primary" id="unlock">Unlock with passkey</button>
           </div>
           <form autocomplete="off" hidden>
             <div id="bridgeField" hidden>
@@ -121,8 +119,9 @@
         </li>
         <li>
           Choose Encrypt &amp; save to remember this profile on this device.
-          Verify with the same key. Unlocking a profile and signing in to SSH
-          are separate prompts. Without PRF support, use this tab without
+          Create a device passkey and verify it with your screen lock. Your
+          provider may sync the passkey. Profile data stays in this browser.
+          Without passkey PRF support, keep this tab open to connect without
           saving.
         </li>
         <li>
