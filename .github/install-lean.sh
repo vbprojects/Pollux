@@ -9,7 +9,7 @@ case $(uname -s)-$(uname -m) in
 esac
 name=lean-4.37.1-$target
 cd "$RUNNER_TEMP"
-curl -fsSL --retry 3 "https://github.com/leanprover/lean4/releases/download/v4.37.1/$name.tar.zst" -o lean.tar.zst
+curl -fsSL --retry 4 --retry-all-errors --connect-timeout 30 "https://github.com/leanprover/lean4/releases/download/v4.37.1/$name.tar.zst" -o lean.tar.zst
 echo "$digest  lean.tar.zst" | shasum -a 256 -c -
 zstd -dc lean.tar.zst | tar -xf -
 echo "$RUNNER_TEMP/$name/bin" >> "$GITHUB_PATH"

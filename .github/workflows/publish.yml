@@ -117,7 +117,7 @@ jobs:
         run: |
           $name = 'lean-4.37.1-windows'
           $zip = "$env:RUNNER_TEMP/$name.zip"
-          curl.exe -fsSL --retry 3 "https://github.com/leanprover/lean4/releases/download/v4.37.1/$name.zip" -o $zip
+          curl.exe -fsSL --retry 4 --retry-all-errors --connect-timeout 30 "https://github.com/leanprover/lean4/releases/download/v4.37.1/$name.zip" -o $zip
           if ($LASTEXITCODE -ne 0 -or (Get-FileHash $zip).Hash -ne '9d68c16e1b2c98cc7ffd6540ffaa1c4bc58cb0690263a7d7c892fe9d329df463') { throw 'Lean download failed verification' }
           7z x $zip "-o$env:RUNNER_TEMP" -bso0
           if ($LASTEXITCODE -ne 0) { throw 'Lean extraction failed' }
