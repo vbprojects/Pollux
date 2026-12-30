@@ -113,7 +113,9 @@ jobs:
         run: |
           Expand-Archive pollux-windows-x86_64.zip native
           ./native/Pollux/Pollux.ps1 -Native -Install -Deps
-          & "$env:LOCALAPPDATA\Pollux\cygwin64\bin\bash.exe" ./windows/test-native.sh
+          npm ci --ignore-scripts
+          if ($LASTEXITCODE -ne 0) { throw 'Browser test dependencies failed' }
+          node windows/test-native.mjs
       - uses: actions/upload-artifact@v6
         with:
           name: pollux-windows-x86_64

@@ -4,7 +4,7 @@
 
 [Windows x64 ZIP](https://vbprojects.github.io/Pollux/downloads/pollux-windows-x86_64.zip) · [Checksums](https://vbprojects.github.io/Pollux/downloads/SHA256SUMS) · [Windows setup and troubleshooting](windows/README.md)
 
-Extract the ZIP and open PowerShell in the Pollux folder. The native Windows bridge works with Ubuntu 24.04 on WSL2 for SSH, tmux, Codex and app commands. Run `./Pollux.ps1 -Install -Deps` and add `-EnableSSH` if you want to enable Ubuntu's SSH service. This can expose SSH to the network. Sign in to Codex inside Ubuntu, then start `./Pollux.ps1` on Windows. Use the Ubuntu account and fingerprint.
+Extract the ZIP and open a regular PowerShell in the Pollux folder. For a Windows desktop without WSL, run `.\Pollux.ps1 -Native -Install -Deps`, follow the printed Codex login instructions, then run `.\Pollux.ps1 -Native`. Windows runs Codex and the app helper. Cygwin supplies a private OpenSSH server, Bash and tmux. Use the printed Cygwin username, fingerprint and authorized_keys location. The [Windows guide](windows/README.md) also covers existing Cygwin installations and the optional Ubuntu WSL2 backend.
 
 ## Set up Ubuntu or macOS
 
