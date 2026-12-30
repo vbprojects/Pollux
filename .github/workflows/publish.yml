@@ -8,52 +8,80 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  web:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
           cache: npm
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Install pinned Lean with its WASM toolchain
-        run: |
-          curl -fsSL --retry 3 https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst -o "$RUNNER_TEMP/lean.tar.zst"
-          echo "dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
-          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/lean-4.37.1-linux/bin" >> "$GITHUB_PATH"
+      - run: bash .github/install-lean.sh
       - name: Check Lean proofs and build the browser client
         run: |
           npm ci
           npm run build
           git diff --exit-code -- client/policy.go
-      - name: Compile and test Linux and WSL host
+      - uses: actions/upload-artifact@v6
+        with:
+          name: browser
+          path: public
+  host:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            target: linux-x86_64
+          - os: ubuntu-24.04-arm
+            target: linux-arm64
+          - os: macos-15
+            target: macos-arm64
+          - os: macos-15-intel
+            target: macos-x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      PACKAGE: pollux-${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: browser
+          path: public
+      - if: runner.os == 'macOS'
+        run: |
+          for dep in openssl@3 zstd; do
+            brew list --versions "$dep" || brew install "$dep"
+          done
+      - run: bash .github/install-lean.sh
+      - name: Compile, test and package native host
         run: |
           ./lean-http/build.sh
           mkdir -p pollux/lean-http
           cp lean-http/relay-http pollux/lean-http/
-          cp -r public policy.json THIRD_PARTY.txt lean-http/README.md pollux/
+          cp -r public policy.json THIRD_PARTY.txt lean-http/README.md setup.sh pollux/
           cp "$(lean --print-prefix)"/{LICENSE,LICENSES} pollux/lean-http/
-          tar czf pollux-linux-x86_64.tar.gz pollux
-          sha256sum pollux-linux-x86_64.tar.gz > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+          tar czf "$PACKAGE.tar.gz" pollux
+          shasum -a 256 "$PACKAGE.tar.gz" > SHA256SUMS
+          bash .github/test-setup.sh
+      - uses: actions/upload-artifact@v6
         with:
-          name: pollux-linux-x86_64
+          name: ${{ env.PACKAGE }}
           path: |
-            pollux-linux-x86_64.tar.gz
+            pollux-*.tar.gz
             SHA256SUMS
           if-no-files-found: error
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: public
   deploy:
-    needs: build
+    needs: host
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
       pages: write
       id-token: write
     concurrency: pages
@@ -61,5 +89,26 @@ jobs:
       name: github-pages
       url: ${{ steps.publish.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: browser
+          path: public
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: pollux-*
+          path: dist
+      - name: Publish setup script and verified host downloads
+        run: |
+          mkdir public/downloads
+          cp setup.sh public/
+          for package in dist/pollux-*; do
+            (cd "$package" && sha256sum -c SHA256SUMS)
+            cp "$package"/*.tar.gz public/downloads/
+            cat "$package"/SHA256SUMS >> public/downloads/SHA256SUMS
+          done
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
       - uses: actions/deploy-pages@v4
         id: publish

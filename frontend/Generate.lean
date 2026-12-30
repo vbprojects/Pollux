@@ -59,7 +59,10 @@ def persistent :=
   "i=0; while [ ! -S \"$s\" ] && [ $i -lt 60 ]; do i=$((i+1)); sleep .1; done; " ++
   "exec codex app-server proxy --sock \"$s\""
 def stdioLine := legacyLine.replace tmux oldForced
-def keyLine := stdioLine.replace "exec codex app-server --listen stdio://" (persistent.replace "\"" "\\\"")
+def socketLine := stdioLine.replace "exec codex app-server --listen stdio://" (persistent.replace "\"" "\\\"")
+
+-- Non-interactive SSH sessions on macOS and Ubuntu may skip shell profiles.
+def keyLine := socketLine.replace "case $SSH_ORIGINAL_COMMAND" "export PATH=$PATH:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin; case $SSH_ORIGINAL_COMMAND"
 
 def config : Json := json% {
   bindings: $(bindings.map Binding.json), scene: $(Landscape.scene),
