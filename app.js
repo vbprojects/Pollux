@@ -40,6 +40,12 @@ const auth = config.auth,
 const random = () =>
   crypto.getRandomValues(new Uint8Array(auth.challengeBytes));
 const status = (text) => ($("#status").textContent = text);
+const bridge = $("#bridge");
+const hosted =
+  location.hostname.endsWith(".github.io") ||
+  new URL(".", location.href).pathname !== "/";
+$("#bridgeField").hidden = !hosted;
+bridge.required = hosted;
 let chat, credential, saved, idle, worker, term, fit, request, operation;
 
 function resetIdle() {
@@ -125,7 +131,12 @@ function cleanup() {
   $("#who").textContent = "";
 }
 function profile() {
-  return { credential, user: user.value.trim(), pin: pin.value };
+  return {
+    credential,
+    bridge: bridge.value,
+    user: user.value.trim(),
+    pin: pin.value,
+  };
 }
 function launch(epoch) {
   request = profile();
@@ -139,7 +150,7 @@ function launch(epoch) {
   fit = new FitAddon();
   term.loadAddon(fit);
   term.onData((value) => dispatch("input", value, epoch));
-  worker = new Worker("/worker.js");
+  worker = new Worker("./worker.js");
   worker.onerror = () =>
     dispatch("closed", "Unable to start SSH worker.", epoch);
   worker.onmessage = ({ data: { kind, value } }) => {
@@ -208,7 +219,7 @@ async function dispatch(event, value, source = state.epoch) {
       case "forget":
         cleanup();
         credential = null;
-        $("#pub").value = user.value = pin.value = "";
+        $("#pub").value = user.value = pin.value = bridge.value = "";
         status("");
         if (name === "forget") {
           forgetLegacy();
@@ -222,6 +233,7 @@ async function dispatch(event, value, source = state.epoch) {
         if (credential.key.startsWith(auth.legacyLine))
           credential.key =
             auth.keyLine + credential.key.slice(auth.legacyLine.length);
+        bridge.value = value.bridge || "";
         user.value = value.user;
         pin.value = value.pin;
         $("#pub").value = credential.key;
@@ -288,7 +300,9 @@ async function dispatch(event, value, source = state.epoch) {
           user: request.user,
           pin: request.pin,
           key: request.credential.key,
-          url: location.origin.replace(/^http/, "ws") + "/ssh",
+          url: hosted
+            ? "wss://" + request.bridge + "/ssh"
+            : location.origin.replace(/^http/, "ws") + "/ssh",
           rows: term.rows,
           cols: term.cols,
         });

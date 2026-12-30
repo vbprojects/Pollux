@@ -7,14 +7,14 @@
   />
   <meta name="theme-color" content="#0e1018" />
   <title>Relay · Codex workspace</title>
-  <link rel="manifest" href="/manifest.webmanifest" />
-  <link rel="icon" href="/icon.png" />
-  <link rel="stylesheet" href="/app.css" />
-  <link rel="stylesheet" href="/style.css" />
-  <script defer src="/app.js"></script>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icon.png" />
+  <link rel="stylesheet" href="./app.css" />
+  <link rel="stylesheet" href="./style.css" />
+  <script defer src="./app.js"></script>
   <body>
     <header>
-      <strong><img width="32" src="/icon.png" alt="" />Relay</strong
+      <strong><img width="32" src="./icon.png" alt="" />Relay</strong
       ><button id="help">
         <svg viewBox="0 0 24 24">
           <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5Q17 3 12 6v14" /></svg
@@ -38,6 +38,18 @@
             </button>
           </div>
           <form autocomplete="off" hidden>
+            <div id="bridgeField" hidden>
+              <label for="bridge">Private bridge hostname</label>
+              <input
+                id="bridge"
+                placeholder="desktop.example.ts.net"
+                pattern="[a-z0-9][a-z0-9.\-]*"
+                maxlength="253"
+                autocomplete="off"
+                autocapitalize="none"
+                spellcheck="false"
+              />
+            </div>
             <label for="user">SSH username</label>
             <input
               id="user"

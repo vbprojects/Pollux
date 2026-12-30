@@ -428,7 +428,10 @@ def loadSite : IO Site := do
   let some host ← IO.getEnv "RELAY_HOST" | return ⟨"localhost:8791", "http://localhost:8791", n.toUInt16⟩
   if host.isEmpty || !host.toList.all (fun c => c.isAlphanum || c == '-' || c == '.') then
     throw (IO.userError "RELAY_HOST must be a DNS hostname without scheme, path or port")
-  return ⟨host, "https://" ++ host, n.toUInt16⟩
+  let ui := (← IO.getEnv "RELAY_UI_HOST").getD host
+  if ui.isEmpty || !ui.toList.all (fun c => c.isAlphanum || c == '-' || c == '.') then
+    throw (IO.userError "RELAY_UI_HOST must be a DNS hostname without scheme, path or port")
+  return ⟨host, "https://" ++ ui, n.toUInt16⟩
 
 def reserve (n : Nat) : Option Nat := if n < 8 then some (n+1) else none
 
