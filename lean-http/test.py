@@ -157,7 +157,7 @@ class Server(Bridge):
         pairs = [self.tunnel() for _ in range(8)]
         try:
             self.assertEqual(exchange(UPGRADE),b"")
-        except ConnectionResetError:
+        except (ConnectionResetError, ConnectionAbortedError):  # Winsock can report WSAECONNABORTED
             pass
         pairs[0][1].close()
         self.assertEqual(pairs[0][0].recv(1),b"")
