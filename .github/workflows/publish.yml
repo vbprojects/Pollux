@@ -1,0 +1,65 @@
+name: Build Pollux and deploy Pages
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Install pinned Lean with its WASM toolchain
+        run: |
+          curl -fsSL --retry 3 https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst -o "$RUNNER_TEMP/lean.tar.zst"
+          echo "dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1  $RUNNER_TEMP/lean.tar.zst" | sha256sum -c -
+          tar --zstd -xf "$RUNNER_TEMP/lean.tar.zst" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/lean-4.37.1-linux/bin" >> "$GITHUB_PATH"
+      - name: Check Lean proofs and build the browser client
+        run: |
+          npm ci
+          npm run build
+          git diff --exit-code -- client/policy.go
+      - name: Compile and test Linux and WSL host
+        run: |
+          ./lean-http/build.sh
+          mkdir -p pollux/lean-http
+          cp lean-http/relay-http pollux/lean-http/
+          cp -r public policy.json THIRD_PARTY.txt lean-http/README.md pollux/
+          cp "$(lean --print-prefix)"/{LICENSE,LICENSES} pollux/lean-http/
+          tar czf pollux-linux-x86_64.tar.gz pollux
+          sha256sum pollux-linux-x86_64.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pollux-linux-x86_64
+          path: |
+            pollux-linux-x86_64.tar.gz
+            SHA256SUMS
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    concurrency: pages
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: publish
