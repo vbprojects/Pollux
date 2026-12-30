@@ -36,6 +36,11 @@ bash "$setup" --host desktop.example.org --pages --ssh-port 2222
 bash "$setup"
 [[ $(cat "$HOME/.ssh/authorized_keys") == preserve ]]
 [[ $(cat "$HOME/.local/share/pollux/connection") == $'desktop.example.org\nvbprojects.github.io\n2222' ]]
+if [[ $(uname -sm) == "Linux x86_64" ]]; then
+  bash "$setup" --apps-only --ssh-port 2223
+  [[ $(cat "$HOME/.local/share/pollux/connection") == $'desktop.example.org\nvbprojects.github.io\n2222' ]]
+  [[ $(cat "$HOME/.ssh/authorized_keys") == preserve ]]
+fi
 bash "$setup" --local --ssh-port 22
 cd "$HOME"
 echo '{"action":"notes.read"}' | "$HOME/.local/bin/pollux-apps" | grep -F '"revision"'

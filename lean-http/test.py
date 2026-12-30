@@ -63,7 +63,8 @@ class Bridge(unittest.TestCase):
         cls.desktop.settimeout(4)
         cls.addClassCleanup(cls.desktop.close)
         cls.proc = subprocess.Popen([BINARY], cwd=ROOT,
-            env={"PATH": "/nonexistent", "SSH_PORT": str(cls.desktop.getsockname()[1]), **cls.extra_env})
+            env={**({"SystemRoot": os.environ["SystemRoot"]} if os.name == "nt" else {}),
+                 "PATH": "/nonexistent", "SSH_PORT": str(cls.desktop.getsockname()[1]), **cls.extra_env})
         cls.addClassCleanup(cls.stop)
         for _ in range(100):
             if cls.proc.poll() is not None:
@@ -71,7 +72,7 @@ class Bridge(unittest.TestCase):
             try:
                 with socket.create_connection(ADDRESS, timeout=.1):
                     return
-            except ConnectionRefusedError:
+            except (ConnectionRefusedError, socket.timeout):
                 time.sleep(.02)
         raise RuntimeError("Server did not start")
 

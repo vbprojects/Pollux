@@ -40,7 +40,7 @@ jobs:
             target: linux-x86_64
           - os: ubuntu-24.04-arm
             target: linux-arm64
-          - os: macos-26
+          - os: macos-15
             target: macos-arm64
           - os: macos-15-intel
             target: macos-x86_64
@@ -82,8 +82,41 @@ jobs:
             pollux-*.tar.gz
             SHA256SUMS
           if-no-files-found: error
+  windows:
+    needs: web
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: browser
+          path: public
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Install pinned Windows Lean
+        shell: pwsh
+        run: |
+          $name = 'lean-4.37.1-windows'
+          $zip = "$env:RUNNER_TEMP/$name.zip"
+          curl.exe -fsSL --retry 3 "https://github.com/leanprover/lean4/releases/download/v4.37.1/$name.zip" -o $zip
+          if ($LASTEXITCODE -ne 0 -or (Get-FileHash $zip).Hash -ne '9d68c16e1b2c98cc7ffd6540ffaa1c4bc58cb0690263a7d7c892fe9d329df463') { throw 'Lean download failed verification' }
+          7z x $zip "-o$env:RUNNER_TEMP" -bso0
+          if ($LASTEXITCODE -ne 0) { throw 'Lean extraction failed' }
+          "$env:RUNNER_TEMP\$name\bin" >> $env:GITHUB_PATH
+      - name: Compile and test Windows bridge and package WSL helper
+        shell: pwsh
+        run: ./windows/build.ps1
+      - uses: actions/upload-artifact@v6
+        with:
+          name: pollux-windows-x86_64
+          path: |
+            pollux-windows-x86_64.zip
+            SHA256SUMS
+          if-no-files-found: error
   deploy:
-    needs: host
+    needs: [host, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -109,7 +142,7 @@ jobs:
           cp setup.sh public/
           for package in dist/pollux-*; do
             (cd "$package" && sha256sum -c SHA256SUMS)
-            cp "$package"/*.tar.gz public/downloads/
+            cp "$package"/pollux-* public/downloads/
             cat "$package"/SHA256SUMS >> public/downloads/SHA256SUMS
           done
       - uses: actions/upload-pages-artifact@v3

@@ -1,5 +1,11 @@
 # Pollux · Relay
 
+## Set up Windows
+
+[Windows x64 ZIP](https://vbprojects.github.io/Pollux/downloads/pollux-windows-x86_64.zip) · [Checksums](https://vbprojects.github.io/Pollux/downloads/SHA256SUMS) · [Windows setup and troubleshooting](windows/README.md)
+
+Extract the ZIP and open PowerShell in the Pollux folder. The native Windows bridge works with Ubuntu 24.04 on WSL2 for SSH, tmux, Codex and app commands. Run `./Pollux.ps1 -Install -Deps` and add `-EnableSSH` if you want to enable Ubuntu's SSH service. This can expose SSH to the network. Sign in to Codex inside Ubuntu, then start `./Pollux.ps1` on Windows. Use the Ubuntu account and fingerprint.
+
 ## Set up Ubuntu or macOS
 
 [Download setup.sh](https://vbprojects.github.io/Pollux/setup.sh) · [Open the PWA](https://vbprojects.github.io/Pollux/) · [GitHub Actions builds](https://github.com/vbprojects/Pollux/actions/workflows/publish.yml)

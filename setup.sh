@@ -9,6 +9,7 @@ usage() {
 Usage: bash setup.sh [--deps] [--enable-ssh] [--start] [connection options]
        bash setup.sh --check
 
+  --apps-only    Install the bundled WSL app helper for a Windows bridge
   --deps         Install missing runtime dependencies and Codex CLI
                  with apt + a pinned CLI on Ubuntu or Homebrew on macOS.
   --enable-ssh   Install and start OpenSSH server on Ubuntu. This can expose
@@ -27,7 +28,7 @@ HELP
 base=$HOME/.local/share/pollux
 bin=$HOME/.local/bin
 src=$(cd "$(dirname "$0")" && pwd)
-deps=0 enable=0 start=0 check=0 pages=0 mode=keep
+apps_only=0 deps=0 enable=0 start=0 check=0 pages=0 mode=keep
 host= ui= port=22
 if [[ -f "$base/connection" ]]; then
   { IFS= read -r host && IFS= read -r ui && IFS= read -r port; } < "$base/connection" || die "Invalid $base/connection"
@@ -35,6 +36,7 @@ fi
 while (($#)); do
   case $1 in
     --help|-h) usage; exit ;;
+    --apps-only) apps_only=1 ;;
     --deps) deps=1 ;;
     --enable-ssh) enable=1 ;;
     --check) check=1 ;;
@@ -109,7 +111,10 @@ if ((enable)) && [[ $os == macos ]]; then die "Use macOS System Settings > Gener
 if [[ -e $bin/pollux-apps || -L $bin/pollux-apps ]]; then
   [[ -L $bin/pollux-apps && $(readlink "$bin/pollux-apps") == "$base"/host.*/lean-http/pollux-apps ]] || die "Will not overwrite $bin/pollux-apps"
 fi
-if [[ -e $bin/pollux || -L $bin/pollux ]]; then
+if ((apps_only)); then
+  [[ $os == linux && $arch == x86_64 && -f $src/lean-http/pollux-apps ]] || die "Expected the Windows package on x64 Ubuntu"
+  [[ $mode == keep && $pages == 0 && $start == 0 ]] || die "Configure the Windows bridge with Pollux.ps1"
+elif [[ -e $bin/pollux || -L $bin/pollux ]]; then
   [[ -f $bin/pollux && ! -L $bin/pollux ]] && grep -qx '# Pollux managed launcher' "$bin/pollux" || die "Will not overwrite $bin/pollux"
 fi
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/pollux.XXXXXXXX")
@@ -149,6 +154,18 @@ elif [[ $os == macos ]] && ((deps)); then
   for pkg in openssl@3 tmux; do brew list --versions "$pkg" >/dev/null || brew install "$pkg"; done
   command -v codex >/dev/null || brew install --cask codex
 fi
+install_helper() {
+  release=$(mktemp -d "$base/host.XXXXXXXX")
+  mkdir "$release/lean-http"
+  install -m 700 "$src/lean-http/pollux-apps" "$release/lean-http/pollux-apps"
+  ln -sfn "$release/lean-http/pollux-apps" "$bin/pollux-apps"
+}
+if ((apps_only)); then
+  install_helper
+  diagnose || warn "Resolve the checks above before connecting."
+  echo "WSL helper installed. Use this user's authorized_keys and start Pollux.ps1 on Windows."
+  exit
+fi
 if [[ ! -x $src/lean-http/pollux-apps || ! -x $src/lean-http/relay-http || ! -f $src/public/ssh.wasm ]]; then
   url=https://vbprojects.github.io/Pollux/downloads
   archive=pollux-$target.tar.gz
@@ -167,10 +184,7 @@ else
   ldd "$src/lean-http/relay-http" > "$tmp/libraries"
   if grep -q 'not found' "$tmp/libraries"; then cat "$tmp/libraries"; die "Install OpenSSL 3 with --deps"; fi
 fi
-release=$(mktemp -d "$base/host.XXXXXXXX")
-mkdir "$release/lean-http"
-install -m 700 "$src/lean-http/pollux-apps" "$release/lean-http/pollux-apps"
-ln -sfn "$release/lean-http/pollux-apps" "$bin/pollux-apps"
+install_helper
 install -m 700 "$src/lean-http/relay-http" "$release/lean-http/relay-http"
 cp -R "$src/public" "$src/policy.json" "$src/THIRD_PARTY.txt" "$release/"
 for file in LICENSE LICENSES; do
