@@ -105,9 +105,15 @@ jobs:
           7z x $zip "-o$env:RUNNER_TEMP" -bso0
           if ($LASTEXITCODE -ne 0) { throw 'Lean extraction failed' }
           "$env:RUNNER_TEMP\$name\bin" >> $env:GITHUB_PATH
-      - name: Compile and test Windows bridge and package WSL helper
+      - name: Compile and test Windows bridge and both app helpers
         shell: pwsh
         run: ./windows/build.ps1
+      - name: Exercise native Windows apps over Cygwin SSH
+        shell: pwsh
+        run: |
+          Expand-Archive pollux-windows-x86_64.zip native
+          ./native/Pollux/Pollux.ps1 -Native -Install -Deps
+          & "$env:LOCALAPPDATA\Pollux\cygwin64\bin\bash.exe" ./windows/test-native.sh
       - uses: actions/upload-artifact@v6
         with:
           name: pollux-windows-x86_64

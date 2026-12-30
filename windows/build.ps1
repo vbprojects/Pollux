@@ -15,8 +15,10 @@ New-Item -ItemType Directory -Path "$out/lean-http" -Force | Out-Null
 try {
     Invoke-Checked lean -c "$dir/Server.c" lean-http/Server.lean
     Invoke-Checked leanc -O2 -o "$out/pollux.exe" "$dir/Server.c" lean-http/handshake-win.c -lcrypt32
-    Copy-Item public,policy.json,THIRD_PARTY.txt,setup.sh,windows/Pollux.ps1,windows/README.md "$out/" -Recurse
+    Copy-Item public,policy.json,THIRD_PARTY.txt,setup.sh,windows/Pollux.ps1,windows/Native.ps1,windows/cygwin.sh,windows/session.sh,windows/README.md "$out/" -Recurse
     Copy-Item "$prefix/LICENSE","$prefix/LICENSES" "$out/lean-http/"
+    Invoke-Checked go test ./apps
+    Invoke-Checked go build -trimpath -ldflags '-s -w' -o "$out/pollux-apps.exe" ./apps
     $env:GOOS = 'linux'
     $env:GOARCH = 'amd64'
     $env:CGO_ENABLED = '0'

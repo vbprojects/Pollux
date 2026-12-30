@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -10,6 +11,7 @@ import (
 func TestNotes(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
 	r := request{Action: "notes.save", Text: "first", Revision: revision(nil)}
 	if _, err := handle(r); err != nil {
 		t.Fatal(err)
@@ -26,6 +28,9 @@ func TestNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(path+".bak", path); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skip("symlinks require Developer Mode or elevated rights")
+		}
 		t.Fatal(err)
 	}
 	if _, err := handle(request{Action: "notes.read"}); err == nil {
@@ -37,6 +42,9 @@ func TestAllowlist(t *testing.T) {
 	if _, err := handle(request{Action: "shell"}); err == nil {
 		t.Fatal("unexpected command")
 	}
+	if runtime.GOOS == "windows" {
+		return
+	} // POSIX executable fixture below
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
 	if err := os.WriteFile(filepath.Join(dir, "tmux"), []byte("#!/bin/sh\nif [ \"$1\" = list-windows ]; then echo '@4 1 3 name with spaces'; else test \"$3\" = relay:@4; fi\n"), 0700); err != nil {

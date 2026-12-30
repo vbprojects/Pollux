@@ -1,6 +1,9 @@
-# Portable Windows bridge. Use -Install once to provision the WSL user.
+# Portable Windows bridge with a Cygwin or WSL backend.
 [CmdletBinding()]
 param(
+    [switch]$Native,
+    [string]$CygwinRoot = "$env:LOCALAPPDATA\Pollux\cygwin64",
+    [string]$CodexExe,
     [switch]$Install,
     [switch]$Deps,
     [switch]$EnableSSH,
@@ -12,14 +15,21 @@ param(
     [switch]$Pages
 )
 $ErrorActionPreference = 'Stop'
+if ($Native -and !$PSBoundParameters.ContainsKey('SshPort')) { $SshPort = 2222 }
+if ($Native -and ($EnableSSH -or $PSBoundParameters.ContainsKey('Distro'))) { throw 'The native backend runs its own loopback SSH server.' }
+if (!$Native -and ($CodexExe -or $PSBoundParameters.ContainsKey('CygwinRoot'))) { throw 'Use -Native for Cygwin and Codex settings.' }
 if ($SshPort -eq 8791) { throw 'Port 8791 is reserved for the bridge.' }
 if ($Pages -and !$PrivateHost) { throw '-Pages requires -PrivateHost.' }
-if (($Deps -or $EnableSSH) -and !$Install) { throw 'Use -Install to change WSL packages or enable SSH.' }
+if (($Deps -or $EnableSSH) -and !$Install) { throw 'Use -Install to change packages or enable SSH.' }
 if ($PrivateHost -and ($PrivateHost.Length -gt 253 -or $PrivateHost -match '^[0-9.]+$')) {
     throw 'Use a private DNS hostname without a scheme, port or path.'
 }
 if ($Install) {
     if ($PrivateHost) { throw 'Pass -PrivateHost when starting the bridge, separately from -Install.' }
+    if ($Native) {
+        & "$PSScriptRoot/Native.ps1" -Root $CygwinRoot -Install -Deps:$Deps -Port $SshPort -CodexExe $CodexExe
+        return
+    }
     $options = @('--apps-only', '--ssh-port', "$SshPort")
     if ($Deps) { $options += '--deps' }
     if ($EnableSSH) {
@@ -41,11 +51,20 @@ $start.EnvironmentVariables.Remove('RELAY_HOST')
 $start.EnvironmentVariables.Remove('RELAY_UI_HOST')
 if ($PrivateHost) { $start.EnvironmentVariables['RELAY_HOST'] = $PrivateHost.ToLowerInvariant() }
 if ($Pages) { $start.EnvironmentVariables['RELAY_UI_HOST'] = 'vbprojects.github.io' }
-$bridge = [System.Diagnostics.Process]::Start($start)
+$daemon = $null
+$bridge = $null
 try {
-    while (!$bridge.WaitForExit(500)) {}
+    if ($Native) { $daemon = & "$PSScriptRoot/Native.ps1" -Root $CygwinRoot -Port $SshPort }
+    $bridge = [System.Diagnostics.Process]::Start($start)
+    while (!$bridge.WaitForExit(500)) {
+        if ($daemon -and $daemon.HasExited) { throw 'Cygwin SSH exited.' }
+    }
     if ($bridge.ExitCode -ne 0) { throw "Bridge exited with code $($bridge.ExitCode)." }
 } finally {
-    if (!$bridge.HasExited) { $bridge.Kill() }
-    $bridge.Dispose()
+    foreach ($proc in @($bridge, $daemon)) {
+        if ($proc) {
+            if (!$proc.HasExited) { $proc.Kill() }
+            $proc.Dispose()
+        }
+    }
 }

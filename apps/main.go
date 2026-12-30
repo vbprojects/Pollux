@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"syscall"
 	"time"
 	"unicode/utf8"
 )
@@ -155,17 +154,14 @@ func notes(r request) (any, error) {
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		return nil, err
 	}
-	lock, err := os.Open(dir)
+	lock, err := lockNotes(dir)
 	if err != nil {
 		return nil, err
 	}
 	defer lock.Close()
-	if err = syscall.Flock(int(lock.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
-		return nil, errors.New("Notes busy. Try again.")
-	}
 	path := filepath.Join(dir, "notes.txt")
 	var data []byte
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	f, err := openNotes(path)
 	if err == nil {
 		defer f.Close()
 		info, e := f.Stat()

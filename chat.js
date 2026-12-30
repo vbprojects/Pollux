@@ -117,7 +117,7 @@ export function createChat(write) {
       });
       row.append(
         node("span", title(t)),
-        node("small", (t.cwd?.split("/").pop() || "/") + "  ·  " + date),
+        node("small", (t.cwd?.split(/[\\/]/).pop() || "/") + "  ·  " + date),
       );
       if (active(t)) {
         row.classList.add("running");
@@ -302,7 +302,7 @@ export function createChat(write) {
     if (!current || !ready || busy || running.has(current.id) || !text.trim())
       return;
     const cwd = $("directory").value.trim();
-    if (!current.id && cwd && !cwd.startsWith("/"))
+    if (!current.id && cwd && !/^(?:\/|[A-Za-z]:[\\/])/.test(cwd))
       return report("Use an absolute path on the host.");
     report();
     busy = true;
