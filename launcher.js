@@ -5,7 +5,7 @@ const registry = [
     label: "Codex",
     detail: "Sessions & chat",
     path: "M3 4h18v13H9l-5 4V4M8 9h8M8 13h5",
-    color: "#beabff",
+    color: "#a7ec99",
   },
   {
     id: "shell",

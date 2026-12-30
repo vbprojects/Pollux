@@ -557,7 +557,7 @@ $("#close").onclick = () => guide.close();
 $("#reset").onclick = () => {
   if (
     confirm(
-      "Forget this browser’s Relay profile? You will need to register again. This does not revoke SSH access.",
+      "Forget this browser’s Pollux profile? You will need to register again. This does not revoke SSH access.",
     )
   )
     dispatch("forget");

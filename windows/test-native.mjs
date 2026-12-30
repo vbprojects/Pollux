@@ -17,9 +17,14 @@ const keys = join(state, "authorized_keys");
 assert.equal(readFileSync(keys).length, 0);
 const service = spawn(
   "pwsh",
-  ["-NoProfile", "-File", "./native/Pollux/Pollux.ps1"],
-  { stdio: "inherit" },
+  ["-NoProfile", "-File", "./native/Pollux/Pollux.ps1", "-Local", "-QrFileOnly"],
+  { stdio: ["ignore", "pipe", "inherit"] },
 );
+let startup = "";
+service.stdout.setEncoding("utf8").on("data", (chunk) => {
+  startup += chunk;
+  process.stdout.write(chunk);
+});
 let browser, page;
 try {
   const url = "http://localhost:8791";
@@ -51,11 +56,9 @@ try {
     },
   });
   await page.goto(url);
-  const qr = execFileSync(
-    "./native/Pollux/pollux-apps.exe",
-    ["qr", "localhost"],
-    { encoding: "utf8" },
-  ).trim();
+  for (let n = 0; n < 50 && !startup.includes(".png"); n++) await delay(100);
+  const qr = startup.match(/Public pairing image: (.+?\.png)/)?.[1];
+  assert.ok(qr, "Expected a startup pairing image");
   try {
     await page.click("#pair");
     await page.setInputFiles("#qrFile", qr);

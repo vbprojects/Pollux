@@ -95,7 +95,7 @@ def config : Json := json% {
     algorithm:{name:"ECDSA",namedCurve:"P-256"},
     keyHeader: $(sshHeader.toList.map UInt8.toNat), keyLine: $keyLine, legacyLine: $legacyLine, stdioLine: $stdioLine, socketLine: $socketLine, preAppsLine: $preAppsLine
   },
-  terminal: {rows:24,cols:80,cursorBlink:true,theme:{background:"#10121b",cursor:"#b99aff",green:"#72d8af",black:"#181a26",yellow:"#ffd08b",blue:"#91baff",magenta:"#c7a6ff"}}
+  terminal: {rows:24,cols:80,cursorBlink:true,theme:{background:"#121c24",cursor:"#a7ec99",green:"#72d8af",black:"#202f37",yellow:"#ffd08b",blue:"#91baff",magenta:"#c7a6ff"}}
 }
 
 -- An independent oracle for the compiled module, evaluated by Lean.

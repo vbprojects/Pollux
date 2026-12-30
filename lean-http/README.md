@@ -6,7 +6,7 @@ The browser runs a second Lean program compiled to WebAssembly. It controls regi
 
 ## Pair a desktop
 
-* **QR code** — After installation, run `.\Pollux.ps1 -Pair` in the standalone Windows folder or `bash setup.sh --pair` on Ubuntu or macOS. For a phone, specify the private hostname you configured, for example `.\Pollux.ps1 -Pair -PrivateHost desktop.example.ts.net` or `bash setup.sh --pair --host desktop.example.ts.net`. A localhost code only works on the desktop. Choose **Pair with QR code** to scan or import the PNG. Review the hostname, username and ED25519 fingerprint. These are the only fields in the code. Only use a code from your trusted desktop.
+* **QR code** — Standalone Windows opens the QR at startup. Run `.\Pollux.ps1 -Pair` to reopen it or `bash setup.sh --pair` on Ubuntu or macOS. To override the detected or saved private hostname, use `.\Pollux.ps1 -Pair -PrivateHost desktop.example.ts.net` or `bash setup.sh --pair --host desktop.example.ts.net`. A localhost code only works on the desktop. Choose **Pair with QR code** to scan or import the PNG. Review the hostname, username and ED25519 fingerprint. These are the only fields in the code. Only use a code from your trusted desktop.
 * **Trust on first use** — Enter your username and choose **Discover**, or leave the fingerprint blank when connecting. Check the displayed fingerprint against the desktop before accepting. An attacker on the first connection could present their own key.
 * **Manual** — Paste the complete `SHA256:…` fingerprint from the desktop.
 

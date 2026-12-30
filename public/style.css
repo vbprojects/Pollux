@@ -3,15 +3,27 @@
 }
 :root {
   color-scheme: dark;
+  --ink: #edf6f8;
+  --muted: #b5cbd4;
+  --accent: #b0f599;
+  --line: #def4ff29;
+  --tint: #b6ff9c16;
+  --rim: #c1ffae56;
+  --glass: linear-gradient(130deg, #ddfaff11, #a1d6d306), #15232e9c;
+  --sky:
+    radial-gradient(ellipse at 12% 12%, #35847c85, transparent 52%),
+    radial-gradient(ellipse at 88% 78%, #51658b82, transparent 54%),
+    radial-gradient(ellipse at 85% 2%, #6c8e5247, transparent 43%),
+    #161f29;
   font:
     15px system-ui,
     sans-serif;
-  color: #f5f4ff;
-  background: #0d0f17;
+  color: var(--ink);
+  background: #1d2129;
 }
 body {
   margin: 0;
-  background: radial-gradient(ellipse at 50% 38%, #201d37, transparent 66%);
+  background: var(--sky);
   min-height: 100dvh;
 }
 header,
@@ -40,10 +52,10 @@ button,
 input,
 textarea {
   font: inherit;
-  border: 1px solid #373949;
-  border-radius: 9px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
   color: inherit;
-  background: #222432;
+  background: #e5faff0d;
   padding: 10px 14px;
 }
 button {
@@ -54,7 +66,8 @@ button {
   touch-action: manipulation;
 }
 button:hover {
-  filter: brightness(1.25);
+  filter: brightness(1.1);
+  border-color: var(--rim);
 }
 svg {
   width: 19px;
@@ -66,7 +79,7 @@ svg {
 #help {
   border: none;
   background: none;
-  color: #cccddd;
+  color: var(--muted);
 }
 main {
   margin: auto;
@@ -76,9 +89,11 @@ main {
 section,
 dialog {
   border-radius: 19px;
-  background: #181a25;
-  border: 1px solid #343546;
-  box-shadow: 0 20px 70px #0004;
+  background: var(--glass);
+  border: 1px solid var(--line);
+  box-shadow: inset 0 1px #ffffff17, 0 20px 70px #040f194a;
+  -webkit-backdrop-filter: blur(28px) saturate(125%);
+  backdrop-filter: blur(28px) saturate(125%);
   overflow: hidden;
 }
 canvas {
@@ -90,15 +105,15 @@ article {
   padding: 26px 32px 30px;
 }
 h1 {
-  font-size: 27px;
-  letter-spacing: -1px;
+  font-size: 30px;
+  letter-spacing: -0.05em;
   margin: 0;
 }
 p,
 small,
 footer,
 li {
-  color: #abaec4;
+  color: var(--muted);
   line-height: 1.55;
   margin: 5px 0;
 }
@@ -112,25 +127,25 @@ label,
 input,
 textarea {
   width: 100%;
-  background: #10121b;
+  background: #0a161f73;
   font-size: 16px;
   padding: 12px 14px;
 }
 input:focus,
 textarea:focus {
-  outline: 2px solid #b098ff;
+  outline: 2px solid var(--accent);
 }
 input::placeholder {
-  color: #797d96;
+  color: #9bafb9;
 }
 .row {
   display: flex;
   margin: 22px 0;
-  border-top: 1px solid #303241;
+  border-top: 1px solid var(--line);
   padding-top: 20px;
 }
 .row svg {
-  color: #b99aff;
+  color: var(--accent);
   width: 24px;
 }
 small {
@@ -141,14 +156,14 @@ small {
 }
 #register {
   margin-left: auto;
-  color: #c7b4ff;
-  background: #302943;
-  border-color: #493c67;
+  color: var(--accent);
+  background: var(--tint);
+  border-color: var(--rim);
 }
 .primary {
   width: 100%;
-  background: #b79aff;
-  color: #181128;
+  background: var(--accent);
+  color: #122418;
   font-size: 16px;
   height: 49px;
   gap: 12px;
@@ -165,13 +180,13 @@ footer {
   justify-content: center;
   font: 12px monospace;
   margin: 20px 0;
-  color: #999bb4;
+  color: var(--muted);
 }
 i {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #ae91ff;
+  background: var(--accent);
 }
 #status:not(:empty) {
   margin-top: 14px;
@@ -187,7 +202,8 @@ dialog {
   padding: 24px;
 }
 dialog::backdrop {
-  background: #090913cc;
+  background: #09121b9e;
+  backdrop-filter: blur(7px);
 }
 #close {
   float: right;
@@ -200,7 +216,7 @@ textarea {
   display: block;
   overflow-wrap: anywhere;
   font-size: 13px;
-  color: #c9baff;
+  color: var(--accent);
   margin: 8px 0;
 }
 #copy,
@@ -210,7 +226,7 @@ textarea {
 #session:not([hidden]) {
   position: fixed;
   inset: 0;
-  background: #10121b;
+  background: var(--sky);
   display: flex;
   flex-direction: column;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) 0
@@ -234,7 +250,7 @@ textarea {
 nav {
   height: 64px;
   padding: 0 var(--edge);
-  background: #181a26;
+  background: #19252ec9;
   gap: 7px;
 }
 .brand {
@@ -255,16 +271,16 @@ nav {
   width: 36px;
   height: 36px;
   flex-shrink: 0;
-  background: #322949;
-  color: #c5abff;
-  border: 1px solid #544274;
+  background: var(--tint);
+  color: var(--accent);
+  border: 1px solid var(--rim);
   padding: 6px;
   border-radius: 11px;
 }
 #who {
   display: block;
   font: 12px monospace;
-  color: #b9bcd1;
+  color: var(--muted);
   margin-top: 3px;
   overflow: hidden;
   white-space: nowrap;
@@ -283,11 +299,11 @@ nav {
 #previous {
   background: transparent;
   border-color: transparent;
-  color: #c6c8dc;
+  color: var(--muted);
 }
 #expand[aria-pressed="true"] {
-  background: #403557;
-  color: #d9c8ff;
+  background: var(--tint);
+  color: var(--accent);
 }
 #tools,
 #shortcuts,
@@ -299,12 +315,12 @@ nav {
 }
 #tools {
   padding: 9px var(--edge);
-  border-bottom: 1px solid #292c3b;
+  border-bottom: 1px solid var(--line);
 }
 #launch,
 #insert {
-  background: #bea5ff;
-  color: #1c1332;
+  background: var(--accent);
+  color: #122418;
   border-color: transparent;
 }
 #terminal {
@@ -313,9 +329,9 @@ nav {
   padding: 8px var(--edge) 2px;
 }
 #composer {
-  border-top: 1px solid #303142;
+  border-top: 1px solid var(--line);
   padding: 3px var(--edge) 0;
-  background: #181a26;
+  background: #19252ec9;
 }
 #shortcuts {
   gap: 0;
@@ -324,20 +340,20 @@ nav {
   background: none;
   border: 0;
   font: 13px monospace;
-  color: #c6afff;
+  color: var(--accent);
   padding: 0 8px;
 }
 .draft {
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  background: #10121b;
-  border: 1px solid #434457;
+  background: #121c24;
+  border: 1px solid var(--line);
   border-radius: 14px;
   padding: 7px;
 }
 .draft:focus-within {
-  border-color: #beabff;
+  border-color: var(--accent);
 }
 #prompt {
   margin: 0;
@@ -346,7 +362,7 @@ nav {
   resize: none;
   border: 0;
   outline: none;
-  color: #f5f4ff;
+  color: var(--ink);
 }
 #hint {
   font-size: 12px;
@@ -355,7 +371,7 @@ nav {
 }
 #keys {
   padding: 7px var(--edge) max(7px, env(safe-area-inset-bottom));
-  background: #181a26;
+  background: #19252ec9;
   gap: 4px;
 }
 #keys button {
@@ -366,8 +382,8 @@ nav {
   font: 14px monospace;
 }
 #keys button:last-child {
-  color: #ccbbff;
-  background: #342c4c;
+  color: var(--accent);
+  background: var(--tint);
 }
 @media (max-width: 400px) {
   #session #tools button {
@@ -448,7 +464,7 @@ nav {
 }
 #save {
   flex: 1;
-  color: #cfbcff;
+  color: var(--accent);
 }
 #session.short #tools,
 #session.short #shortcuts,
@@ -482,9 +498,9 @@ nav {
   flex-direction: column;
 }
 #threads {
-  background: #161823;
+  background: #19252ec9;
   padding: 16px var(--edge);
-  border-right: 1px solid #2b2e40;
+  border-right: 1px solid var(--line);
   gap: 14px;
   overflow: auto;
 }
@@ -506,13 +522,13 @@ nav {
 #session :is(#refresh, #back) {
   background: transparent;
   border: 0;
-  color: #ccbbff;
+  color: var(--accent);
   font-size: 30px;
 }
 #newChat,
 #sendChat {
-  background: #bda4ff;
-  color: #1c1332;
+  background: var(--accent);
+  color: #122418;
 }
 #threadList {
   display: grid;
@@ -530,8 +546,8 @@ nav {
 }
 #session .thread:hover,
 #session .thread[aria-current="true"] {
-  background: #29263e;
-  border-color: #4b4268;
+  background: var(--tint);
+  border-color: var(--rim);
 }
 .thread span,
 .thread small,
@@ -547,7 +563,7 @@ nav {
 .thread small {
   margin: 6px 0 0;
   font-size: 12px;
-  color: #a6acc6;
+  color: var(--muted);
   font-weight: 400;
 }
 #emptyChat {
@@ -556,14 +572,14 @@ nav {
 }
 #session #emptyChat svg {
   width: 48px;
-  color: #bca2ff;
+  color: var(--accent);
   margin-bottom: 12px;
 }
 #chatView {
   flex: 1;
 }
 #chatView .bar {
-  border-bottom: 1px solid #292c3a;
+  border-bottom: 1px solid var(--line);
   padding: 12px var(--edge);
 }
 #workspace #title {
@@ -595,8 +611,8 @@ nav {
   justify-content: flex-end;
 }
 .userMessage div {
-  background: #312a4c;
-  color: #eee6ff;
+  background: var(--tint);
+  color: var(--ink);
   padding: 12px 16px;
   border-radius: 17px 17px 4px 17px;
   max-width: 90%;
@@ -604,15 +620,15 @@ nav {
 .agentMessage::before {
   content: "›_  Codex";
   display: block;
-  color: #c7afff;
+  color: var(--accent);
   font-weight: 650;
   font-size: 13px;
   margin-bottom: 6px;
 }
 .entry.activity {
   font: 13px/1.55 monospace;
-  color: #b7bdd3;
-  border-left: 2px solid #625287;
+  color: var(--muted);
+  border-left: 2px solid var(--rim);
   padding-left: 12px;
 }
 #chatBox,
@@ -622,7 +638,7 @@ nav {
   padding: 10px var(--edge) max(12px, env(safe-area-inset-bottom));
 }
 #chatBox .draft {
-  background: #1c1f2e;
+  background: #19252ec9;
 }
 #directory {
   margin-bottom: 8px;
@@ -678,7 +694,7 @@ nav {
     display: flex;
   }
   #session .thread {
-    border-bottom: 1px solid #2d2f40;
+    border-bottom: 1px solid var(--line);
   }
   #session nav {
     gap: 4px;
@@ -723,7 +739,7 @@ nav {
 #session #apps {
   flex: 1;
   overflow: auto;
-  background: radial-gradient(ellipse at 50% 0%, #201e34, transparent 68%);
+  background: transparent;
 }
 .appView {
   width: min(100%, 810px);
@@ -745,7 +761,10 @@ nav {
 #session .appGrid button {
   align-items: flex-start;
   flex-direction: column;
-  background: linear-gradient(140deg, #252639, #1b1d2b);
+  background: var(--glass);
+  border-radius: 17px;
+  box-shadow: inset 0 1px #ffffff14, 0 7px 24px #06101726;
+  backdrop-filter: blur(16px);
   height: 138px;
   padding: 16px;
   gap: 3px;
@@ -765,7 +784,7 @@ nav {
 }
 .appView span,
 .appView p {
-  color: #b6b9cb;
+  color: var(--muted);
   font-size: 13px;
   font-weight: 400;
   line-height: 1.55;
@@ -796,15 +815,15 @@ nav {
   align-items: center;
   gap: 9px;
   border-radius: 12px;
-  background: #202232;
-  border: 1px solid #36384b;
+  background: #e5faff0d;
+  border: 1px solid var(--line);
   padding: 16px;
   height: auto;
   white-space: normal;
 }
 #session .appView fieldset button:first-of-type {
-  background: #bda4fa;
-  color: #1c162a;
+  background: var(--accent);
+  color: #122418;
   justify-content: center;
 }
 .appCard meter {
@@ -816,8 +835,8 @@ nav {
 .appView pre {
   width: 100%;
   min-width: 0;
-  background: #141522;
-  color: #eeeaff;
+  background: #10202999;
+  color: var(--ink);
   font: 16px monospace;
   margin: 0;
   padding: 14px;
@@ -861,9 +880,9 @@ nav {
   width: 100%;
   padding: 13px;
   margin: 18px 0 0;
-  color: #cfbbff;
-  background: #2b2541;
-  border: 1px solid #574379;
+  color: var(--accent);
+  background: var(--tint);
+  border: 1px solid var(--rim);
   border-radius: 11px;
 }
 #paired {
@@ -887,12 +906,12 @@ nav {
   background: transparent;
   border: 0;
   padding: 6px 2px;
-  color: #cbb4ff;
+  color: var(--accent);
   font-size: 13px;
 }
 #pin:read-only {
   font: 13px monospace;
-  color: #babace;
+  color: var(--muted);
 }
 #settingsPage,
 #review,
@@ -916,13 +935,13 @@ nav {
 #settingsPage h3 {
   margin: 20px 0 9px;
   font-size: 13px;
-  color: #c8b3ff;
+  color: var(--accent);
 }
 .settingBox {
-  background: #10121c;
+  background: #10202999;
   padding: 14px;
   border-radius: 12px;
-  border: 1px solid #303244;
+  border: 1px solid var(--line);
   overflow-wrap: anywhere;
 }
 .settingBox strong {
@@ -943,13 +962,13 @@ dialog p {
   width: 100%;
   margin-top: 8px;
   padding: 11px;
-  border-radius: 9px;
+  border-radius: 12px;
 }
 .settingBox select {
   margin: 0;
   font-size: 16px;
-  background: #222432;
-  border: 1px solid #373949;
+  background: #e5faff0d;
+  border: 1px solid var(--line);
 }
 #settingsReset {
   color: #ffb5b5;
@@ -971,7 +990,7 @@ dialog p {
 }
 #pairPage summary {
   cursor: pointer;
-  color: #c8b3ff;
+  color: var(--accent);
 }
 #candidate {
   margin: 16px 0;
@@ -991,5 +1010,51 @@ dialog p {
   }
   header {
     padding: 0 12px;
+  }
+}
+
+/* Contours stay behind the frosted surfaces and never intercept input. */
+body::before,
+#session.deck::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-radial-gradient(ellipse 92% 73% at 4% 112%,
+      transparent 0 15px, #d2fff72b 16px, transparent 17px 23px);
+  mask-image: linear-gradient(130deg, #0009, transparent 58%, #0008);
+}
+header {
+  position: relative;
+  background: #101b2380;
+  backdrop-filter: blur(18px);
+}
+header img {
+  filter: hue-rotate(-169deg);
+}
+#sky {
+  mask-image: linear-gradient(black 60%, transparent);
+}
+article {
+  position: relative;
+  padding-top: 4px;
+}
+dialog {
+  background-color: #1a2933ed;
+}
+option {
+  background: #1d2934;
+}
+#session #terminal {
+  background: #121c24;
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-transparency: reduce) {
+  section, dialog, #session .appGrid button {
+    background: #21303b;
   }
 }

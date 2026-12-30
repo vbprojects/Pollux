@@ -4,13 +4,19 @@
 
 [Standalone Windows x64 ZIP](https://vbprojects.github.io/Pollux/downloads/pollux-windows-native-x86_64.zip) · [Checksums](https://vbprojects.github.io/Pollux/downloads/SHA256SUMS) · [Windows setup](windows/standalone/README.md)
 
-Extract the ZIP and open regular PowerShell in the Pollux folder. Run `.\Pollux.ps1 -Install -Deps`, follow the printed Codex login instructions, then run `.\Pollux.ps1`. Open http://localhost:8791/ and use the printed Windows username, fingerprint and key file. The embedded SSH endpoint and PowerShell terminals use Windows directly. No Cygwin, WSL or OpenSSH service is needed.
+Extract the ZIP and open regular PowerShell in the Pollux folder. Run `.\Pollux.ps1 -Install -Deps`, follow the printed Codex login instructions, then run `.\Pollux.ps1`. Open the printed URL and scan the startup QR using **Pair with QR code**. The embedded SSH endpoint and PowerShell terminals use Windows directly. No Cygwin, WSL or OpenSSH service is needed.
 
 The [compatibility ZIP](https://vbprojects.github.io/Pollux/downloads/pollux-windows-x86_64.zip) retains the [Cygwin and WSL backends](windows/README.md).
 
+## Windows startup and Tailscale
+
+The standalone launcher checks the local Tailscale client for its active `.ts.net` hostname. If found, open the printed HTTPS URL from a device on your tailnet. If you have not configured HTTPS forwarding yet, review your tailnet access rules and run `tailscale serve --bg http://127.0.0.1:8791` in another console. Pollux does not change your Tailscale configuration. The QR goes into the Pollux scanner, not the phone's general camera app.
+
+Without an active name, Pollux uses http://localhost:8791/ on the desktop. Use `.\Pollux.ps1 -Local` to force this mode or `-PrivateHost desktop.example.ts.net` to select a hostname. Each site has separate WebAuthn credentials and storage. Add `-NoQR` to skip the startup image or `-QrFileOnly` to print its temporary PNG path without opening a viewer.
+
 ## Pair a desktop
 
-* **QR code** — After installation, run `.\Pollux.ps1 -Pair` in the standalone Windows folder or `bash setup.sh --pair` on Ubuntu or macOS. For a phone, specify the private hostname you configured, for example `.\Pollux.ps1 -Pair -PrivateHost desktop.example.ts.net` or `bash setup.sh --pair --host desktop.example.ts.net`. A localhost code only works on the desktop. Choose **Pair with QR code** to scan or import the PNG. Review the hostname, username and ED25519 fingerprint. These are the only fields in the code. Only use a code from your trusted desktop.
+* **QR code** — Standalone Windows opens the QR at startup. Run `.\Pollux.ps1 -Pair` to reopen it or `bash setup.sh --pair` on Ubuntu or macOS. To override the detected or saved private hostname, use `.\Pollux.ps1 -Pair -PrivateHost desktop.example.ts.net` or `bash setup.sh --pair --host desktop.example.ts.net`. A localhost code only works on the desktop. Choose **Pair with QR code** to scan or import the PNG. Review the hostname, username and ED25519 fingerprint. These are the only fields in the code. Only use a code from your trusted desktop.
 * **Trust on first use** — Enter your username and choose **Discover**, or leave the fingerprint blank when connecting. Check the displayed fingerprint against the desktop before accepting. An attacker on the first connection could present their own key.
 * **Manual** — Paste the complete `SHA256:…` fingerprint from the desktop.
 

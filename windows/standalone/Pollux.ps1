@@ -6,11 +6,52 @@ param(
     [ValidateRange(1,65535)][int]$SshPort = 2222,
     [ValidatePattern('^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$')]
     [string]$PrivateHost,
+    [switch]$Local, [switch]$NoQR, [switch]$QrFileOnly,
     [switch]$Pages
 )
 $ErrorActionPreference = 'Stop'
 if ($SshPort -eq 8791) { throw 'Port 8791 is reserved for the bridge.' }
-if ($Pages -and !$PrivateHost) { throw '-Pages requires -PrivateHost.' }
+function Get-PolluxTailscaleHost {
+    $cli = Get-Command tailscale.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+    $exe = if ($cli) { $cli.Source } else { "$env:ProgramFiles\Tailscale\tailscale.exe" }
+    if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { return }
+
+    $proc = New-Object System.Diagnostics.Process
+    try {
+        $proc.StartInfo.FileName = $exe
+        $proc.StartInfo.Arguments = 'status --json --peers=false'
+        $proc.StartInfo.UseShellExecute = $false
+        $proc.StartInfo.RedirectStandardOutput = $true
+        $proc.StartInfo.CreateNoWindow = $true
+        [void]$proc.Start()
+        $output = $proc.StandardOutput.ReadToEndAsync()
+        if (!$proc.WaitForExit(4000)) { $proc.Kill(); throw 'Tailscale timed out.' }
+        if ($proc.ExitCode -ne 0 -or !$output.Wait(1000)) { throw 'Tailscale status unavailable.' }
+        $status = $output.Result | ConvertFrom-Json
+        if ($status.BackendState -ne 'Running') { return }
+        $dns = ([string]$status.Self.DNSName).TrimEnd('.').ToLowerInvariant()
+        if ($dns.Length -le 253 -and $dns -cmatch '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net$') {
+            return $dns
+        }
+        Write-Warning 'Tailscale has no valid ts.net hostname.'
+    } catch {
+        Write-Warning "Could not detect Tailscale. $($_.Exception.Message)"
+    } finally { $proc.Dispose() }
+}
+
+if ($Local -and ($PrivateHost -or $Pages)) { throw '-Local cannot be combined with -PrivateHost or -Pages.' }
+if (!$Install -and !$PrivateHost -and !$Local) {
+    $detected = Get-PolluxTailscaleHost
+    if ($detected) {
+        $PrivateHost = $detected
+        Write-Host "Detected Tailscale hostname: $PrivateHost"
+        Write-Host 'If HTTPS is not set up, run in another console: tailscale serve --bg http://127.0.0.1:8791'
+    } else {
+        Write-Host 'No active Tailscale hostname detected. Use -PrivateHost for remote access.'
+    }
+}
+if ($Pages -and !$PrivateHost) { throw '-Pages requires Tailscale or -PrivateHost.' }
+
 if ($PrivateHost -and ($PrivateHost.Length -gt 253 -or $PrivateHost -match '^[0-9.]+$')) {
     throw 'Use a private DNS hostname without a scheme, port or path.'
 }
@@ -18,13 +59,19 @@ if ($Deps -and !$Install) { throw 'Use -Install -Deps to install the optional Co
 $tools = Join-Path $env:LOCALAPPDATA 'Pollux'
 $state = Join-Path $tools 'Windows'
 $helper = Join-Path $PSScriptRoot 'pollux-apps.exe'
-if ($Pair) {
-    if ($Install) { throw 'Run -Pair after installing Pollux.' }
+function Show-PolluxPairing {
     $address = if ($PrivateHost) { $PrivateHost.ToLowerInvariant() } else { 'localhost' }
     $image = & $helper qr $address
     if ($LASTEXITCODE -ne 0) { throw 'Unable to create QR. Run -Install first.' }
     Write-Host "Public pairing image: $image"
-    Start-Process -FilePath $image
+    if (!$QrFileOnly) {
+        try { Start-Process -FilePath $image }
+        catch { Write-Warning 'Open the pairing image above manually.' }
+    }
+}
+if ($Pair) {
+    if ($Install -or $NoQR) { throw 'Run -Pair separately after installing Pollux.' }
+    Show-PolluxPairing
     return
 }
 if ($Install) {
@@ -77,6 +124,14 @@ try {
     $daemon = [System.Diagnostics.Process]::Start($server)
     if ($daemon.WaitForExit(800)) { throw 'SSH host exited. Run setup or check the port.' }
     $bridge = [System.Diagnostics.Process]::Start((New-PolluxStartInfo "$PSScriptRoot\pollux.exe"))
+    if ($bridge.WaitForExit(500)) { throw 'Bridge could not start. Check port 8791.' }
+    if ($Pages) { Write-Host 'Open https://vbprojects.github.io/Pollux/' }
+    elseif ($PrivateHost) { Write-Host "Open https://$PrivateHost/" }
+    else { Write-Host 'Open http://localhost:8791/ on this computer only.' }
+    if (!$NoQR) {
+        try { Show-PolluxPairing }
+        catch { Write-Warning "Pairing QR unavailable. $($_.Exception.Message)" }
+    }
     while (!$bridge.WaitForExit(500)) {
         if ($daemon.HasExited) { throw 'Windows SSH host exited.' }
     }
