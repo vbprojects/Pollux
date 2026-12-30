@@ -62,9 +62,14 @@ type output struct{}
 func (output) Write(p []byte) (int, error) { send("output", b64.EncodeToString(p)); return len(p), nil }
 
 func run(m js.Value) error {
-	key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(m.Get("key").String()))
-	if err != nil || key.Type() != ssh.KeyAlgoSKECDSA256 {
-		return errors.New("invalid registered key")
+	probe := m.Get("kind").String() == "discover"
+	var key ssh.PublicKey
+	if !probe {
+		var err error
+		key, _, _, _, err = ssh.ParseAuthorizedKey([]byte(m.Get("key").String()))
+		if err != nil || key.Type() != ssh.KeyAlgoSKECDSA256 {
+			return errors.New("invalid registered key")
+		}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -74,6 +79,18 @@ func run(m js.Value) error {
 	}
 	defer ws.CloseNow()
 	conn := websocket.NetConn(context.Background(), ws, websocket.MessageBinary)
+	// A dedicated discovery worker stops after host key exchange, before
+	// SSH user authentication. It never receives a username or a credential.
+	if probe {
+		conn.SetDeadline(time.Now().Add(12 * time.Second))
+		_, _, _, err := ssh.NewClientConn(conn, "desktop:22", &ssh.ClientConfig{
+			HostKeyAlgorithms: []string{ssh.KeyAlgoED25519},
+			HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
+				send("candidate", ssh.FingerprintSHA256(k))
+				return errors.New("discovery complete")
+			}})
+		return err
+	}
 	pin := m.Get("pin").String()
 	backend := ""
 	interactive := ssh.KeyboardInteractive(func(name, instruction string, questions []string, echoes []bool) ([]string, error) {
@@ -104,7 +121,7 @@ func run(m js.Value) error {
 		HostKeyAlgorithms: []string{ssh.KeyAlgoED25519},
 		HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
 			if ssh.FingerprintSHA256(k) != m.Get("pin").String() {
-				return errors.New("desktop fingerprint mismatch — check the host locally")
+				return errors.New("Desktop fingerprint mismatch. Connection blocked. Verify the change on the desktop before replacing trust in Settings.")
 			}
 			send("verified", "")
 			return nil

@@ -842,3 +842,154 @@ nav {
     padding: 0 6px;
   }
 }
+
+.topActions,
+.sheetHead,
+.pinTitle,
+#paired {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.topActions button {
+  font-size: 13px;
+  padding: 9px;
+}
+#pair,
+#paired {
+  width: 100%;
+  padding: 13px;
+  margin: 18px 0 0;
+  color: #cfbbff;
+  background: #2b2541;
+  border: 1px solid #574379;
+  border-radius: 11px;
+}
+#paired {
+  background: #162e30;
+  border-color: #2b5757;
+  color: #90e9cd;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+#pair svg {
+  width: 21px;
+}
+.pinTitle {
+  margin: 14px 0 5px;
+}
+.pinTitle label {
+  margin: 0;
+}
+#discover,
+#manageTrust {
+  background: transparent;
+  border: 0;
+  padding: 6px 2px;
+  color: #cbb4ff;
+  font-size: 13px;
+}
+#pin:read-only {
+  font: 13px monospace;
+  color: #babace;
+}
+#settingsPage,
+#review,
+#pairPage {
+  padding: 22px;
+  max-height: 92dvh;
+}
+.sheetHead {
+  margin-bottom: 14px;
+}
+.sheetHead h2 {
+  margin: 0;
+  letter-spacing: -0.6px;
+}
+.sheetHead button {
+  font-size: 22px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+}
+#settingsPage h3 {
+  margin: 20px 0 9px;
+  font-size: 13px;
+  color: #c8b3ff;
+}
+.settingBox {
+  background: #10121c;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid #303244;
+  overflow-wrap: anywhere;
+}
+.settingBox strong {
+  display: block;
+  font-size: 17px;
+}
+.settingBox p,
+dialog p {
+  font-size: 14px;
+}
+.settingBox label {
+  margin-top: 0;
+}
+.settingBox select,
+.settingBox button,
+#chooseImage,
+#trustCancel {
+  width: 100%;
+  margin-top: 8px;
+  padding: 11px;
+  border-radius: 9px;
+}
+.settingBox select {
+  margin: 0;
+  font-size: 16px;
+  background: #222432;
+  border: 1px solid #373949;
+}
+#settingsReset {
+  color: #ffb5b5;
+}
+#scanStatus,
+#settingNotice {
+  color: #f5c899;
+}
+#camera {
+  width: 100%;
+  max-height: 36dvh;
+  object-fit: cover;
+  border-radius: 12px;
+  margin: 12px auto;
+}
+#pairPage details {
+  margin-top: 18px;
+  font-size: 14px;
+}
+#pairPage summary {
+  cursor: pointer;
+  color: #c8b3ff;
+}
+#candidate {
+  margin: 16px 0;
+}
+#trustPin,
+#settingPin {
+  line-height: 1.6;
+  font-size: 14px;
+  user-select: all;
+}
+@media (max-width: 390px) {
+  .topActions {
+    gap: 2px;
+  }
+  .topActions svg {
+    display: none;
+  }
+  header {
+    padding: 0 12px;
+  }
+}

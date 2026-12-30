@@ -36,7 +36,13 @@ type window struct {
 
 func main() {
 	if len(os.Args) > 1 {
-		if err := serveHost(os.Args[1:]); err != nil {
+		var err error
+		if len(os.Args) == 5 && os.Args[1] == "pair" {
+			err = pair(os.Args[2], os.Args[3], os.Args[4])
+		} else {
+			err = serveHost(os.Args[1:])
+		}
+		if err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)
 		}

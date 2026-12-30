@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import { userInfo } from "node:os";
 import { once } from "node:events";
@@ -116,6 +116,65 @@ LogLevel VERBOSE
     await page.evaluate(() => document.documentElement.scrollWidth),
     390,
   );
+  const shot = async (name) => {
+    if (process.env.RELAY_SHOTS)
+      await page.screenshot({
+        path: process.env.RELAY_SHOTS + "/" + name + ".png",
+      });
+  };
+  await page.waitForSelector("#user");
+  await shot("pair-login");
+  const qr = run(
+    dir + "/helper",
+    "pair",
+    "localhost",
+    userInfo().username,
+    pin,
+  ).trim();
+  try {
+    // Exercise the live decoder with a camera stream from the desktop PNG.
+    await page.evaluate(async (bytes) => {
+      const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = bitmap.width;
+      canvas.getContext("2d").drawImage(bitmap, 0, 0);
+      navigator.mediaDevices.getUserMedia = async () => {
+        delete navigator.mediaDevices.getUserMedia;
+        const stream = canvas.captureStream(5);
+        window.testTrack = stream.getVideoTracks()[0];
+        const redraw = setInterval(() => {
+          if (window.testTrack.readyState === "ended") {
+            clearInterval(redraw);
+            bitmap.close();
+          } else canvas.getContext("2d").drawImage(bitmap, 0, 0);
+        }, 100);
+        return stream;
+      };
+    }, [...readFileSync(qr)]);
+    await page.click("#pair");
+    await page.waitForSelector("#trust");
+    assert.equal(await page.innerText("#trustPin"), pin);
+    assert.equal(await page.evaluate(() => window.testTrack.readyState), "ended");
+    await page.click("#review [data-close]");
+    assert.equal(await page.inputValue("#pin"), "");
+    await page.click("#pair");
+    await page.setInputFiles("#qrFile", qr);
+    await page.waitForSelector("#trust");
+    assert.equal(await page.innerText("#trustPin"), pin);
+    assert.equal(await page.inputValue("#pin"), "");
+    await shot("pair-review");
+    await page.click("#trust");
+    assert.equal(await page.inputValue("#user"), userInfo().username);
+    assert.equal(await page.inputValue("#pin"), pin);
+    assert.ok(!(await page.isEditable("#pin")));
+    await page.click("#settings");
+    assert.match(await page.innerText("#settingMethod"), /QR pairing/);
+    page.once("dialog", (d) => d.accept());
+    await page.click("#changeTrust");
+    assert.equal(await page.inputValue("#pin"), "");
+  } finally {
+    rmSync(qr, { force: true });
+  }
   await page.fill("#user", userInfo().username);
   await page.fill("#pin", "SHA256:" + "A".repeat(43));
   await page.click("#register");
@@ -134,8 +193,32 @@ LogLevel VERBOSE
     );
     return page.innerText("#status");
   };
+  const count = async () =>
+    (await cd.send("WebAuthn.getCredentials", { authenticatorId }))
+      .credentials[0].signCount;
+  const beforeMismatch = await count();
   assert.match(await connect(), /fingerprint mismatch/);
-  await page.fill("#pin", pin);
+  assert.equal(await count(), beforeMismatch);
+  await page.fill("#pin", "");
+  await page.click("#discover");
+  await page.waitForSelector("#trust");
+  await page.click("#trustCancel");
+  assert.equal(await page.inputValue("#pin"), "");
+  await page.click("#connect");
+  await page.waitForSelector("#trust");
+  assert.equal(await page.innerText("#trustPin"), pin);
+  assert.equal(await count(), beforeMismatch);
+  await shot("pair-first");
+  await page.click("#trust");
+  await page.waitForSelector("#app-settings");
+  await page.click("#app-settings");
+  assert.equal(await page.innerText("#settingPin"), pin);
+  await page.selectOption("#fontSize", "16");
+  await page.selectOption("#fontSize", "0");
+  await page.click("#settingsDetach");
+  console.log(
+    "QR review, wrong pin, discovery cancellation, trust before signing and connected settings passed",
+  );
   const keyLine = await page.inputValue("#pub");
   const vaultName = "relay.profile.v1";
   const save = async () => {
@@ -172,13 +255,12 @@ LogLevel VERBOSE
   await page.waitForSelector("#connect");
   assert.equal(await page.inputValue("#pin"), pin);
   assert.equal(await page.inputValue("#user"), userInfo().username);
+  assert.equal(await page.isEditable("#pin"), false);
+  await page.click("#settings");
+  assert.equal(await page.innerText("#settingMethod"), "Trust on first use");
+  await shot("settings");
+  await page.click("#settingsPage [data-close]");
   assert.equal(await connect(), "");
-  const shot = async (name) => {
-    if (process.env.RELAY_SHOTS)
-      await page.screenshot({
-        path: process.env.RELAY_SHOTS + "/" + name + ".png",
-      });
-  };
   await page.waitForSelector("#app-shell");
   await shot("launcher");
   if (process.env.POLLUX_TEST_PYTHON) {

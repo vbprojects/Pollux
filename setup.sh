@@ -19,6 +19,7 @@ Usage: bash setup.sh [--deps] [--enable-ssh] [--start] [connection options]
   --local        Reset to local-only mode at http://localhost:8791/
   --ssh-port N   Local OpenSSH port (default 22). Does not reconfigure sshd.
   --start        Start the installed bridge in the foreground
+  --pair         Display a QR image for the installed desktop
   --check        Report readiness without downloading or modifying anything
   --help         Show this help
 
@@ -28,7 +29,7 @@ HELP
 base=$HOME/.local/share/pollux
 bin=$HOME/.local/bin
 src=$(cd "$(dirname "$0")" && pwd)
-apps_only=0 deps=0 enable=0 start=0 check=0 pages=0 mode=keep
+pair=0 apps_only=0 deps=0 enable=0 start=0 check=0 pages=0 mode=keep
 host= ui= port=22
 if [[ -f "$base/connection" ]]; then
   { IFS= read -r host && IFS= read -r ui && IFS= read -r port; } < "$base/connection" || die "Invalid $base/connection"
@@ -39,6 +40,7 @@ while (($#)); do
     --apps-only) apps_only=1 ;;
     --deps) deps=1 ;;
     --enable-ssh) enable=1 ;;
+    --pair) pair=1 ;;
     --check) check=1 ;;
     --start) start=1 ;;
     --pages) pages=1 ;;
@@ -101,6 +103,16 @@ diagnose() {
   fi
   return "$missing"
 }
+if ((pair)); then
+  ((deps + enable + start + check + apps_only == 0)) || die "Run --pair separately after installing Pollux"
+  [[ -x $bin/pollux-apps ]] || die "Install the latest Pollux package first"
+  fp=$(ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}') || die "Cannot read the local SSH host key"
+  image=$("$bin/pollux-apps" pair "${host:-localhost}" "$(id -un)" "$fp")
+  printf 'Public pairing image: %s\n' "$image"
+  if [[ $os == macos ]]; then open "$image"
+  elif [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]] && command -v xdg-open >/dev/null; then xdg-open "$image"; fi
+  exit
+fi
 if ((check)); then
   (( deps + enable + start == 0 )) || die "--check cannot install or start services"
   diagnose

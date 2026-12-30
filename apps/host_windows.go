@@ -72,7 +72,8 @@ func identity(dir string, install bool) (ssh.Signer, error) {
 }
 
 func serveHost(args []string) error {
-	if len(args) != 1 || (args[0] != "install" && args[0] != "serve") {
+	pairing := len(args) == 2 && args[0] == "qr"
+	if !pairing && (len(args) != 1 || (args[0] != "install" && args[0] != "serve")) {
 		return errors.New("expected install or serve")
 	}
 	install := args[0] == "install"
@@ -93,6 +94,9 @@ func serveHost(args []string) error {
 		return err
 	}
 	pin := ssh.FingerprintSHA256(host.PublicKey())
+	if pairing {
+		return pair(args[1], user, pin)
+	}
 	fmt.Printf("Windows SSH user: %s\nHost fingerprint: %s\nPollux public keys: %s\n", user, pin, keys)
 	if install {
 		f, err := os.OpenFile(keys, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)

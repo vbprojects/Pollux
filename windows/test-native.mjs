@@ -1,7 +1,7 @@
 // Run only on a disposable Windows runner with a fresh per-user installation.
 import { chromium } from "playwright";
 import { execFileSync, spawn } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
@@ -51,8 +51,21 @@ try {
     },
   });
   await page.goto(url);
-  await page.fill("#user", user);
-  await page.fill("#pin", pin);
+  const qr = execFileSync(
+    "./native/Pollux/pollux-apps.exe",
+    ["qr", "localhost"],
+    { encoding: "utf8" },
+  ).trim();
+  try {
+    await page.click("#pair");
+    await page.setInputFiles("#qrFile", qr);
+    await page.click("#trust");
+    assert.equal(await page.inputValue("#user"), user);
+    assert.equal(await page.inputValue("#pin"), pin);
+    console.log("Windows host QR pairing passed");
+  } finally {
+    rmSync(qr, { force: true });
+  }
   await page.click("#register");
   await page.waitForSelector("#pub");
   writeFileSync(keys, (await page.inputValue("#pub")) + "\n");

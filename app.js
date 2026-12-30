@@ -9,6 +9,7 @@ import {
   prepareSave,
   prepareOpen,
 } from "./vault.js";
+import { createPairing } from "./pairing.js";
 import { createLauncher } from "./launcher.js";
 import { createChat } from "./chat.js";
 import { Terminal } from "@xterm/xterm";
@@ -59,6 +60,149 @@ let launcher,
   request,
   operation;
 
+let manualLocked = false;
+const settings = $("#settingsPage");
+let pairingMethod = "manual";
+const endpoint = (host) =>
+  hosted
+    ? "wss://" + host + "/ssh"
+    : location.origin.replace(/^http/, "ws") + "/ssh";
+const pairing = createPairing({
+  hosted,
+  endpoint,
+  editable: () => can("editing") && !pin.value,
+  accept(data, method, next) {
+    if (hosted) bridge.value = data.host;
+    user.value = data.user;
+    pin.value = data.pin;
+    pairingMethod = method;
+    dispatch("edit");
+    render();
+    status("Desktop pinned in this tab. Encrypt & save to remember it.");
+    if (next === "connect") form.requestSubmit();
+    if (next === "save") $("#save").click();
+  },
+});
+
+const font = $("#fontSize");
+try {
+  font.value = localStorage.getItem("pollux.font") || "0";
+} catch {}
+if (!font.value) font.value = "0";
+const fontSize = () => Number(font.value) || lean.relay_font(innerWidth);
+font.onchange = () => {
+  try {
+    if (font.value === "0") localStorage.removeItem("pollux.font");
+    else localStorage.setItem("pollux.font", font.value);
+  } catch {
+    $("#settingNotice").textContent = "Text size applies to this tab only.";
+  }
+  if (term) {
+    term.options.fontSize = fontSize();
+    dispatch("resize");
+  }
+};
+
+function trustUI() {
+  const editing = can("editing");
+  const pinned =
+    pin.value !== "" && (pairingMethod !== "manual" || manualLocked);
+  $("#pair").hidden = $("#discover").hidden = pinned;
+  $("#paired").hidden = !pinned;
+  pin.readOnly = bridge.readOnly = pinned;
+  $("#pair").disabled = $("#discover").disabled = !editing || !!pin.value;
+  $("#manageTrust").disabled = !editing;
+  bridge.disabled = !editing;
+  $("#settings").disabled = !(editing || can("unlock") || can("terminal"));
+}
+
+function showSettings() {
+  const locked = can("locked"),
+    online = can("terminal"),
+    editing = can("editing");
+  $("#settingHost").textContent = locked
+    ? "Profile locked"
+    : hosted
+      ? bridge.value || "No desktop selected"
+      : location.host;
+  $("#settingUser").textContent = locked
+    ? "Unlock to see connection details"
+    : user.value.trim() || "No username entered";
+  $("#settingMethod").textContent = locked
+    ? ""
+    : pin.value
+      ? {
+          qr: "QR pairing",
+          first: "Trust on first use",
+          manual: "Manual fingerprint",
+        }[pairingMethod]
+      : "Discover on first connection";
+  $("#settingPin").textContent = locked ? "" : pin.value;
+  $("#settingStorage").textContent = locked
+    ? "Encrypted with WebAuthn"
+    : credential
+      ? state.storage
+      : "Register a security key to save your connection.";
+  $("#settingsSave").textContent = $("#save").textContent;
+  $("#settingNotice").textContent = "";
+  for (const [id, show] of Object.entries({
+    changeTrust: editing && !!pin.value,
+    settingsEdit: editing,
+    settingsUnlock: can("unlock"),
+    settingsKey: can("mayCopy"),
+    settingsSave: can("save"),
+    settingsLock: editing && can("lock"),
+    settingsDetach: online,
+    settingsReset: !online && !!(credential || saved),
+  }))
+    $("#" + id).hidden = !show;
+  settings.showModal();
+}
+$("#settings").onclick = $("#manageTrust").onclick = showSettings;
+settings.querySelector("[data-close]").onclick = () => settings.close();
+for (const [name, action] of Object.entries({
+  settingsSave: "save",
+  settingsKey: "register",
+  settingsReset: "reset",
+  settingsUnlock: "unlock",
+  settingsDetach: "detach",
+  settingsLock: "lock",
+})) {
+  $("#" + name).onclick = () => {
+    settings.close();
+    if (name === "settingsKey" && !$("aside").hidden) {
+      $("#pub").focus();
+      return;
+    }
+    $("#" + action).click();
+  };
+}
+$("#settingsEdit").onclick = () => {
+  settings.close();
+  user.focus();
+};
+$("#changeTrust").onclick = () => {
+  if (
+    !can("editing") ||
+    !confirm(
+      "Remove the current fingerprint from this tab? Verify its replacement on the desktop. Your saved profile stays unchanged until you encrypt & save.",
+    )
+  )
+    return;
+  settings.close();
+  pin.value = "";
+  manualLocked = false;
+  pairingMethod = "manual";
+  dispatch("edit");
+  render();
+  status("Verify the new fingerprint before saving.");
+  pin.focus();
+};
+$("#pair").onclick = pairing.start;
+$("#discover").onclick = () => {
+  if (!hosted || bridge.reportValidity()) pairing.discover("review");
+};
+
 function resetIdle() {
   clearTimeout(idle);
   const epoch = state.epoch;
@@ -68,6 +212,7 @@ function resetIdle() {
 
 function render() {
   state.render($);
+  trustUI();
   const old = usesTitan(saved);
   $("#unlock").textContent = old
     ? "Unlock with security key"
@@ -130,6 +275,17 @@ async function sign(value, signal) {
 }
 
 function cleanup() {
+  pairing.cancel();
+  settings.close();
+  for (const id of [
+    "settingHost",
+    "settingPin",
+    "settingMethod",
+    "settingUser",
+    "settingStorage",
+  ])
+    $("#" + id).textContent = "";
+
   launcher?.dispose();
   launcher = null;
   chat?.dispose();
@@ -155,6 +311,7 @@ function profile() {
     bridge: bridge.value,
     user: user.value.trim(),
     pin: pin.value,
+    pairingMethod,
   };
 }
 function launch(epoch) {
@@ -164,7 +321,7 @@ function launch(epoch) {
     ...options,
     rows,
     cols,
-    fontSize: lean.relay_font(innerWidth),
+    fontSize: fontSize(),
   });
   fit = new FitAddon();
   term.loadAddon(fit);
@@ -244,6 +401,8 @@ async function dispatch(event, value, source = state.epoch) {
       case "forget":
         cleanup();
         credential = null;
+        manualLocked = false;
+        pairingMethod = "manual";
         $("#pub").value = user.value = pin.value = bridge.value = "";
         status("");
         if (name === "forget") {
@@ -266,6 +425,10 @@ async function dispatch(event, value, source = state.epoch) {
         bridge.value = value.bridge || "";
         user.value = value.user;
         pin.value = value.pin;
+        manualLocked = !!value.pin;
+        pairingMethod = ["qr", "first"].includes(value.pairingMethod)
+          ? value.pairingMethod
+          : "manual";
         $("#pub").value = credential.key;
         status("");
         if (name === "restore" && usesTitan(saved)) return done("edit");
@@ -311,6 +474,7 @@ async function dispatch(event, value, source = state.epoch) {
         forgetLegacy();
         return done("saved");
       case "saved":
+        manualLocked = true;
         break;
       case "failed":
         status(
@@ -331,9 +495,7 @@ async function dispatch(event, value, source = state.epoch) {
           user: request.user,
           pin: request.pin,
           key: request.credential.key,
-          url: hosted
-            ? "wss://" + request.bridge + "/ssh"
-            : location.origin.replace(/^http/, "ws") + "/ssh",
+          url: endpoint(request.bridge),
           rows: term.rows,
           cols: term.cols,
         });
@@ -346,6 +508,7 @@ async function dispatch(event, value, source = state.epoch) {
         worker.postMessage(value);
         break;
       case "attach":
+        manualLocked = true;
         status("");
         $("#who").textContent =
           request.user +
@@ -402,13 +565,19 @@ $("#reset").onclick = () => {
 for (const id of ["register", "unlock", "lock", "copy"])
   $("#" + id).onclick = () => dispatch(id);
 $("#save").onclick = () => {
-  if (form.reportValidity()) dispatch("save");
+  if (!form.reportValidity()) return;
+  if (!pin.value) return pairing.discover("save");
+  dispatch("save");
 };
 $("#detach").onclick = () =>
   dispatch("detach", "Detached. Reconnect to resume your terminal.");
-form.oninput = () => dispatch("edit");
+form.oninput = () => {
+  dispatch("edit");
+  trustUI();
+};
 form.onsubmit = (e) => {
   e.preventDefault();
+  if (!pin.value) return pairing.discover("connect");
   dispatch("connect");
 };
 const draft = $("#prompt"),
@@ -484,7 +653,11 @@ for (const event of ["pointerdown", "keydown", "input"])
   document.addEventListener(event, resetIdle);
 window.visualViewport?.addEventListener("resize", () => dispatch("resize"));
 window.addEventListener("resize", () => dispatch("resize"));
-window.addEventListener("pagehide", () => dispatch("leave"));
+window.addEventListener("pagehide", () => {
+  pairing.cancel();
+  settings.close();
+  dispatch("leave");
+});
 window.addEventListener("storage", (e) => {
   if (e.key === vaultName || e.key === null) {
     dispatch("invalidated");

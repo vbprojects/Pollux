@@ -8,6 +8,14 @@ Extract the ZIP and open regular PowerShell in the Pollux folder. Run `.\Pollux.
 
 The [compatibility ZIP](https://vbprojects.github.io/Pollux/downloads/pollux-windows-x86_64.zip) retains the [Cygwin and WSL backends](windows/README.md).
 
+## Pair a desktop
+
+* **QR code** — After installation, run `.\Pollux.ps1 -Pair` in the standalone Windows folder or `bash setup.sh --pair` on Ubuntu or macOS. For a phone, specify the private hostname you configured, for example `.\Pollux.ps1 -Pair -PrivateHost desktop.example.ts.net` or `bash setup.sh --pair --host desktop.example.ts.net`. A localhost code only works on the desktop. Choose **Pair with QR code** to scan or import the PNG. Review the hostname, username and ED25519 fingerprint. These are the only fields in the code. Only use a code from your trusted desktop.
+* **Trust on first use** — Enter your username and choose **Discover**, or leave the fingerprint blank when connecting. Check the displayed fingerprint against the desktop before accepting. An attacker on the first connection could present their own key.
+* **Manual** — Paste the complete `SHA256:…` fingerprint from the desktop.
+
+Registration and SSH authorization are still required. Choose **Encrypt & save** to remember the pin with your device passkey. Otherwise it lasts only in this tab. A mismatch blocks sign-in before the Titan prompt. If you intentionally changed the desktop key, disconnect, verify the new key locally, choose **Settings → Replace fingerprint**, pair again and save. Settings also provides profile controls and terminal text size.
+
 ## Set up Ubuntu or macOS
 
 [Download setup.sh](https://vbprojects.github.io/Pollux/setup.sh) · [Open the PWA](https://vbprojects.github.io/Pollux/) · [GitHub Actions builds](https://github.com/vbprojects/Pollux/actions/workflows/publish.yml)
@@ -120,7 +128,7 @@ ORIGIN=https://desktop.example-tailnet.ts.net npm start
 Alternatively use a private TLS reverse proxy that preserves Origin and forwards WebSocket upgrades on /ssh. Limit network access to your devices. Never expose this proof of concept publicly. Origin checks protect browsers only. Any client that can reach the bridge can attempt SSH as a loopback connection, including any localhost-only authentication policies. Trust the machine serving the PWA since it can change the client code.
 
 1. Open the HTTPS URL on your phone. Install via Add to Home Screen if desired, then launch it before enrolling. Some mobile browsers isolate installed app storage.
-2. Enter the desktop username and only the SHA256:… field from the desktop command above. Verify this locally.
+2. Pair your desktop using one of the options above.
 3. Select Register key and choose your physical Titan via USB or NFC. This creates a fresh WebAuthn credential. Existing ssh-keygen key handles are not imported.
 4. Copy the complete generated line to the desktop via a trusted channel. Append it as one line to that user's ~/.ssh/authorized_keys without overwriting existing entries. Use mode 700 for ~/.ssh and 600 for authorized_keys. Preserve all options including the loopback restriction and forced command selector.
 5. Choose **Encrypt & save** to persist the profile. Create a device passkey to unlock it after reload. Existing encrypted profiles can use **Switch to device passkey** after unlocking with the original key.

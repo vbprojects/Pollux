@@ -1,7 +1,7 @@
 # Run as the interactive Windows user. No Windows service is installed.
 [CmdletBinding()]
 param(
-    [switch]$Install, [switch]$Deps,
+    [switch]$Install, [switch]$Deps, [switch]$Pair,
     [string]$CodexExe,
     [ValidateRange(1,65535)][int]$SshPort = 2222,
     [ValidatePattern('^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$')]
@@ -18,6 +18,15 @@ if ($Deps -and !$Install) { throw 'Use -Install -Deps to install the optional Co
 $tools = Join-Path $env:LOCALAPPDATA 'Pollux'
 $state = Join-Path $tools 'Windows'
 $helper = Join-Path $PSScriptRoot 'pollux-apps.exe'
+if ($Pair) {
+    if ($Install) { throw 'Run -Pair after installing Pollux.' }
+    $address = if ($PrivateHost) { $PrivateHost.ToLowerInvariant() } else { 'localhost' }
+    $image = & $helper qr $address
+    if ($LASTEXITCODE -ne 0) { throw 'Unable to create QR. Run -Install first.' }
+    Write-Host "Public pairing image: $image"
+    Start-Process -FilePath $image
+    return
+}
 if ($Install) {
     if (!$CodexExe) { $CodexExe = (Get-Command codex.exe -ErrorAction SilentlyContinue).Source }
     if (!$CodexExe -and (Test-Path "$tools\codex.exe")) { $CodexExe = "$tools\codex.exe" }

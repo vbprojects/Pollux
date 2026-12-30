@@ -59,6 +59,13 @@ const registry = [
     render: kernels,
     action: "kernel.list",
   },
+  {
+    id: "settings",
+    label: "Settings",
+    detail: "Trust & preferences",
+    path: "M4 7h5m4 0h7M4 17h9m4 0h3M9 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0m4 10a2 2 0 1 0 4 0 2 2 0 1 0-4 0",
+    color: "#b8bcd5",
+  },
 ];
 const $ = (s) => document.querySelector(s);
 function el(tag, text, cls) {
@@ -284,7 +291,9 @@ export function createLauncher(send, activate, native = false) {
     grid = el("div", null, "appGrid");
   home.append(el("h2", "Desktop apps"), grid);
   for (const { id, label, detail, path, color } of apps) {
-    const tile = button(null, () => open(id));
+    const tile = button(null, () =>
+      id === "settings" ? $("#settings").click() : open(id),
+    );
     tile.id = "app-" + id;
     const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg"),
       stroke = document.createElementNS(icon.namespaceURI, "path");
