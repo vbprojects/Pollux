@@ -26,6 +26,8 @@ Registration and SSH authorization are still required. Choose **Encrypt & save**
 
 ## Set up Ubuntu or macOS
 
+**macOS builds are paused.** For Apple Silicon or Intel, download the matching archive and checksums from [v0.1.0](https://github.com/vbprojects/Pollux/releases/tag/v0.1.0), extract it and run the included setup script. That release predates the Funnel security changes. Keep it private. The standalone download script below is for Ubuntu.
+
 [Download setup.sh](https://vbprojects.github.io/Pollux/setup.sh) · [Open the PWA](https://vbprojects.github.io/Pollux/) · [GitHub Actions builds](https://github.com/vbprojects/Pollux/actions/workflows/publish.yml)
 
 Use a regular desktop account with Bash and curl. The native host supports Ubuntu 24.04 on x86-64 and ARM64, including WSL2, and macOS on Apple Silicon and Intel. On macOS install [Homebrew](https://brew.sh/) first and use a native terminal. No Node, Lean or Go toolchain is needed.

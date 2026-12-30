@@ -57,10 +57,6 @@ jobs:
             target: linux-x86_64
           - os: ubuntu-24.04-arm
             target: linux-arm64
-          - os: macos-26
-            target: macos-arm64
-          - os: macos-15-intel
-            target: macos-x86_64
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     env:
@@ -71,11 +67,6 @@ jobs:
         with:
           name: browser
           path: public
-      - if: runner.os == 'macOS'
-        run: |
-          for dep in openssl@3 zstd; do
-            brew list --versions "$dep" || brew install "$dep"
-          done
       - run: bash .github/install-lean.sh
       - uses: actions/setup-go@v6
         with:
@@ -158,7 +149,7 @@ jobs:
         with:
           pattern: pollux-*
           path: dist
-      - name: Verify all six host packages
+      - name: Verify Windows and Linux packages
         run: bash .github/package-release.sh
       - name: Publish the tested commit and verified assets
         env:

@@ -118,6 +118,11 @@ if ((check)); then
   diagnose
   exit
 fi
+download=0
+if [[ ! -x $src/lean-http/pollux-apps || ! -x $src/lean-http/relay-http || ! -f $src/public/ssh.wasm ]]; then download=1; fi
+if [[ $os == macos && $download == 1 ]]; then
+  die "macOS builds are paused. For private use, extract the macOS archive from https://github.com/vbprojects/Pollux/releases/tag/v0.1.0 and run its included setup.sh."
+fi
 ((EUID != 0)) || die "Run as the desktop user, without sudo. The installer asks for sudo when necessary."
 if ((enable)) && [[ $os == macos ]]; then die "Use macOS System Settings > General > Sharing > Remote Login."; fi
 if [[ -e $bin/pollux-apps || -L $bin/pollux-apps ]]; then
@@ -178,7 +183,7 @@ if ((apps_only)); then
   echo "WSL helper installed. Use this user's authorized_keys and start Pollux.ps1 on Windows."
   exit
 fi
-if [[ ! -x $src/lean-http/pollux-apps || ! -x $src/lean-http/relay-http || ! -f $src/public/ssh.wasm ]]; then
+if ((download)); then
   url=https://github.com/vbprojects/Pollux/releases/latest/download
   archive=pollux-$target.tar.gz
   fetch "$url/SHA256SUMS" "$tmp/sums"

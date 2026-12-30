@@ -2,7 +2,7 @@
 # Collect only the expected artifacts. Check build hashes before combining them.
 set -euo pipefail
 mkdir release
-for target in linux-{x86_64,arm64} macos-{x86_64,arm64} windows-x86_64; do
+for target in linux-{x86_64,arm64} windows-x86_64; do
   package="pollux-$target"
   files=("$package.tar.gz")
   if [[ $target == windows-* ]]; then
