@@ -102,20 +102,20 @@
       <button id="close" aria-label="Close">×</button>
       <h2>Desktop setup</h2>
       <p>
-        Run Relay on the desktop with OpenSSH and tmux installed. Use a private
-        HTTPS address for mobile access.
+        Use a private HTTPS address for mobile access. For standalone Windows,
+        run the following in the extracted folder in PowerShell.
+        <code>.\Pollux.ps1 -Install -Deps<br />.\Pollux.ps1</code>
       </p>
       <ol>
         <li>
-          Enter your desktop login and the ED25519 fingerprint printed on that
-          desktop by
-          <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>Copy the
-          SHA256 value only.
+          Enter the username and SHA256 fingerprint printed by setup. For Linux
+          or macOS with OpenSSH and tmux, get the fingerprint with
+          <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>
         </li>
         <li>
-          Register your Titan, then append the entire public key line to
-          <code>~/.ssh/authorized_keys</code>for that account. Keep the file
-          private.
+          Register your Titan. Append the entire public key line to the file
+          printed by setup. For OpenSSH, use
+          <code>~/.ssh/authorized_keys</code>Keep the file private.
         </li>
         <li>
           Choose Encrypt &amp; save to remember this profile on this device.

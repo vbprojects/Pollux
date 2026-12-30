@@ -74,6 +74,22 @@ try {
     await page.waitForFunction(() =>
       document.querySelector(".xterm-rows")?.textContent.includes("POLLUX-42"),
     );
+    if (!i) {
+      await page.click("#windows");
+      await page.getByText("＋ New window", { exact: true }).click();
+      await page.waitForSelector("#terminal");
+      await page.waitForFunction(() => {
+        const output = document.querySelector(".xterm-rows")?.textContent;
+        return output?.includes("PS ") && !output.includes("POLLUX-42");
+      });
+      await page.click("#previous");
+      await page.waitForFunction(() =>
+        document
+          .querySelector(".xterm-rows")
+          ?.textContent.includes("POLLUX-42"),
+      );
+      console.log("PowerShell window creation and switching passed");
+    }
     console.log("ConPTY and native app helper passed");
     await page.click("#home");
     await page.click("#app-codex");

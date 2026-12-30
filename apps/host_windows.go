@@ -196,7 +196,7 @@ func serveChannel(next ssh.NewChannel, v *viewer) {
 		}
 		switch cmd.Command {
 		case "tmux new-session -A -s relay":
-			if pty.Term == "" || !desk.attach(v, ch, pty.Cols, pty.Rows) {
+			if pty.Term == "" || !desk.attach(v, pty.Cols, pty.Rows) {
 				req.Reply(false, nil)
 				return
 			}

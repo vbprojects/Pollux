@@ -14,10 +14,33 @@ import (
 )
 
 type terminal struct {
+	// Serialize console controls with process teardown. Keep draining output while
+	// ClosePseudoConsole flushes the last bytes to the pipe.
+	control  sync.Mutex
+	closed   bool
 	id, name string
 	pty      *conpty.ConPty
 	history  []byte
 }
+
+func (t *terminal) resize(cols, rows int) {
+	t.control.Lock()
+	defer t.control.Unlock()
+	if !t.closed {
+		t.pty.Resize(cols, rows)
+	}
+}
+
+func (t *terminal) write(b []byte) error {
+	t.control.Lock()
+	defer t.control.Unlock()
+	if t.closed {
+		return errors.New("terminal closed")
+	}
+	_, err := t.pty.Write(b)
+	return err
+}
+
 type viewer struct {
 	out        chan []byte
 	stop       chan struct{}
@@ -52,7 +75,7 @@ func (d *desktop) selectTab(t *terminal) {
 		d.active = t
 	}
 	if v := d.viewer; v != nil {
-		go t.pty.Resize(v.cols, v.rows)
+		go t.resize(v.cols, v.rows)
 		d.publish(append([]byte("\x1bc"), t.history...))
 	}
 }
@@ -100,6 +123,9 @@ func (d *desktop) start(action string, cols, rows int) error {
 			d.previous = nil
 		}
 		d.Unlock()
+		t.control.Lock()
+		t.closed = true
+		t.control.Unlock()
 		pty.Close()
 	}()
 	return nil
@@ -127,7 +153,7 @@ func (d *desktop) read(t *terminal) {
 	}
 }
 
-func (d *desktop) attach(v *viewer, ch ssh.Channel, w, h uint32) bool {
+func (d *desktop) attach(v *viewer, w, h uint32) bool {
 	d.Lock()
 	defer d.Unlock()
 	if v.out != nil {
@@ -157,7 +183,7 @@ func (d *desktop) resize(v *viewer, w, h uint32) {
 	v.cols, v.rows = cols, rows
 	t := d.active
 	d.Unlock()
-	t.pty.Resize(cols, rows)
+	t.resize(cols, rows)
 }
 func (d *desktop) interact(v *viewer, ch ssh.Channel) {
 	defer func() {
@@ -182,7 +208,7 @@ func (d *desktop) interact(v *viewer, ch ssh.Channel) {
 			if !active {
 				return
 			}
-			if _, err = t.pty.Write(b[:n]); err != nil {
+			if err = t.write(b[:n]); err != nil {
 				return
 			}
 		}
