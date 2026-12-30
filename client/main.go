@@ -51,7 +51,7 @@ func (s signer) Sign(_ io.Reader, data []byte) (*ssh.Signature, error) {
 			Client, Extensions []byte
 		}{
 			js.Global().Get("location").Get("origin").String(), decode("client"), auth[37:]})
-		return &ssh.Signature{Format: "webauthn-" + s.key.Type(), Blob: ssh.Marshal(pair), Rest: append(auth[32:37:37], extra...)}, nil
+		return &ssh.Signature{Format: "webauthn-" + ssh.KeyAlgoSKECDSA256, Blob: ssh.Marshal(pair), Rest: append(auth[32:37:37], extra...)}, nil
 	case <-time.After(80 * time.Second):
 		return nil, errors.New("key timed out")
 	}
@@ -64,7 +64,7 @@ func (output) Write(p []byte) (int, error) { send("output", b64.EncodeToString(p
 func run(m js.Value) error {
 	probe := m.Get("kind").String() == "discover"
 	var key ssh.PublicKey
-	if !probe {
+	if !probe && m.Get("key").String() != "" {
 		var err error
 		key, _, _, _, err = ssh.ParseAuthorizedKey([]byte(m.Get("key").String()))
 		if err != nil || key.Type() != ssh.KeyAlgoSKECDSA256 {
@@ -113,11 +113,19 @@ func run(m js.Value) error {
 		if ssh.Unmarshal(sig.Rest[5:], &extra) != nil || len(extra.Extensions) > 0 {
 			return nil, errors.New("unsupported assertion extensions")
 		}
-		answer, err := json.Marshal(winauth.Assertion{Key: key.Marshal(), Client: extra.Client, Blob: sig.Blob, Flags: sig.Rest[:5]})
+		var public []byte
+		if key != nil {
+			public = key.Marshal()
+		}
+		answer, err := json.Marshal(winauth.Assertion{Key: public, Client: extra.Client, Blob: sig.Blob, Flags: sig.Rest[:5]})
 		backend = "conpty"
 		return []string{string(answer)}, err
 	})
-	config := &ssh.ClientConfig{User: m.Get("user").String(), Auth: []ssh.AuthMethod{ssh.PublicKeys(signer{key}), interactive},
+	methods := []ssh.AuthMethod{interactive}
+	if key != nil {
+		methods = []ssh.AuthMethod{ssh.PublicKeys(signer{key}), interactive}
+	}
+	config := &ssh.ClientConfig{User: m.Get("user").String(), Auth: methods,
 		HostKeyAlgorithms: []string{ssh.KeyAlgoED25519},
 		HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
 			if ssh.FingerprintSHA256(k) != m.Get("pin").String() {
@@ -128,6 +136,9 @@ func run(m js.Value) error {
 		}}
 	conn.SetDeadline(time.Now().Add(100 * time.Second))
 	c, ch, req, err := ssh.NewClientConn(conn, "desktop:22", config)
+	if err != nil && key == nil && strings.Contains(err.Error(), "unable to authenticate") {
+		return errors.New("Titan sign-in failed. Check the authorized key and Windows host version. For OpenSSH, paste the public key under OpenSSH below.")
+	}
 	if err != nil {
 		return err
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -9,15 +10,46 @@ import (
 	"strings"
 
 	"github.com/skip2/go-qrcode"
+	"golang.org/x/crypto/ssh"
 )
 
+// OpenSSH needs the public blob before the hardware key is asked to sign.
+// Never include authorized_keys options, commands or unrelated accounts.
+func pairingKey(data []byte, rp string) string {
+	var selected string
+	for _, line := range bytes.Split(data, []byte{'\n'}) {
+		key, comment, opts, _, err := ssh.ParseAuthorizedKey(line)
+		if err != nil || key.Type() != ssh.KeyAlgoSKECDSA256 || comment != "pollux@"+rp || len(opts) != 5 || opts[4] != "verify-required" {
+			continue
+		}
+		var fields struct {
+			Type, Curve string
+			Point       []byte
+			RP          string
+		}
+		if ssh.Unmarshal(key.Marshal(), &fields) != nil || fields.RP != rp {
+			continue
+		}
+		blob := base64.StdEncoding.EncodeToString(key.Marshal())
+		if selected != "" && selected != blob {
+			return ""
+		}
+		selected = blob
+	}
+	return selected
+}
+
 // Pairing transfers public connection details only. No URLs, commands or secrets.
-func pair(host, user, pin string) error {
+func pair(host, user, pin, public string) error {
 	digest, err := base64.RawStdEncoding.DecodeString(strings.TrimPrefix(pin, "SHA256:"))
 	if !strings.HasPrefix(pin, "SHA256:") || err != nil || len(digest) != 32 || host == "" || user == "" {
 		return errors.New("invalid desktop identity")
 	}
-	payload, err := json.Marshal(map[string]string{"host": host, "user": user, "pin": pin})
+	details := map[string]string{"host": host, "user": user, "pin": pin}
+	if public != "" {
+		details["public"] = public
+	}
+	payload, err := json.Marshal(details)
 	if err != nil {
 		return err
 	}

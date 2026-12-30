@@ -64,6 +64,21 @@ function trace(initial, mode) {
     return epoch;
   };
 }
+const fresh = trace("boot", "empty");
+fresh("empty", "showForm");
+fresh("connect", "launch");
+fresh("ready", "start");
+fresh("challenge", "ignore");
+fresh("closed", "retryDiscovery");
+fresh("save", "ignore");
+fresh("connect", "launch");
+fresh("ready", "start");
+fresh("verified", "acceptHost");
+fresh("challenge", "sign");
+fresh("assertion", "submit");
+fresh("connected", "attach");
+fresh("detach", "disconnect");
+fresh("save", "protect");
 const test = trace("boot", "empty");
 test("ciphertext", "wipe");
 test("connect", "ignore");

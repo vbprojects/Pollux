@@ -76,9 +76,15 @@ const pairing = createPairing({
     user.value = data.user;
     pin.value = data.pin;
     pairingMethod = method;
+    if (!credential && data.public) {
+      $("#existingPublic").value =
+        "sk-ecdsa-sha2-nistp256@openssh.com " + data.public;
+    }
     dispatch("edit");
     render();
     status("Desktop pinned in this tab. Encrypt & save to remember it.");
+    if (data.public && !credential)
+      status("OpenSSH public key loaded. Choose Use existing Titan.");
     if (next === "connect") form.requestSubmit();
     if (next === "save") $("#save").click();
   },
@@ -149,7 +155,7 @@ function showSettings() {
     changeTrust: editing && !!pin.value,
     settingsEdit: editing,
     settingsUnlock: can("unlock"),
-    settingsKey: can("mayCopy"),
+    settingsKey: can("mayCopy") && !!credential?.key,
     settingsSave: can("save"),
     settingsLock: editing && can("lock"),
     settingsDetach: online,
@@ -191,6 +197,7 @@ $("#changeTrust").onclick = () => {
     return;
   settings.close();
   pin.value = "";
+  $("#existingPublic").value = "";
   manualLocked = false;
   pairingMethod = "manual";
   dispatch("edit");
@@ -212,6 +219,13 @@ function resetIdle() {
 
 function render() {
   state.render($);
+  $("#connectLabel").textContent = credential
+    ? "Connect"
+    : "Use existing Titan";
+  $("#openSSH").hidden = !!credential;
+  $("#existingPublic").disabled = !can("editing");
+  $("#register").hidden = !!credential && !credential.key;
+  if (credential?.resident) $("#label").textContent = "Discoverable · FIDO2";
   trustUI();
   const old = usesTitan(saved);
   $("#unlock").textContent = old
@@ -224,6 +238,39 @@ function render() {
   resetIdle();
 }
 
+function publicLine(point) {
+  const host = new TextEncoder().encode(rpId);
+  if (!lean.relay_point(point.length, point[0], host.length))
+    throw Error("Invalid SSH registration data.");
+  const blob = [...auth.keyHeader, ...point, 0, 0, 0, host.length, ...host];
+  return auth.residentLine + base64(blob) + " pollux@" + rpId;
+}
+
+// OpenSSH asks for the public key before sending a signature challenge.
+// Extract only the key blob and reconstruct the trusted command locally.
+function importedKey() {
+  const input = $("#existingPublic").value.trim();
+  if (!input) return "";
+  const match = input.match(
+    /(?:^|\s)sk-ecdsa-sha2-nistp256@openssh\.com\s+([A-Za-z0-9+/]{1,600}={0,2})(?:\s|$)/,
+  );
+  if (!match || input.includes("\n"))
+    throw Error("Paste one Pollux SSH public key line from authorized_keys.");
+  const point = bytes(match[1]).slice(
+    auth.keyHeader.length,
+    auth.keyHeader.length + 65,
+  );
+  const line = publicLine(point);
+  if (line !== auth.residentLine + match[1] + " pollux@" + rpId)
+    throw Error("Use the public key registered for " + rpId + ".");
+  return line;
+}
+
+function checkHardware(result) {
+  if (result.authenticatorAttachment === "platform")
+    throw Error("Choose Security Key and select Pollux SSH on your Titan.");
+}
+
 async function enroll(signal) {
   if (!window.PublicKeyCredential)
     throw Error("WebAuthn needs HTTPS or localhost.");
@@ -232,11 +279,19 @@ async function enroll(signal) {
     publicKey: {
       ...auth.registration,
       timeout: auth.timeout,
-      rp: { id: rpId, name: "Relay" },
-      user: { id: random(), name: "Relay SSH", displayName: "Relay SSH" },
+      rp: { id: rpId, name: "Pollux" },
+      user: { id: random(), name: "Pollux SSH", displayName: "Pollux SSH" },
       challenge: random(),
     },
   });
+  checkHardware(result);
+  const flags = new Uint8Array(result.response.getAuthenticatorData())[32];
+  if ((flags & 5) !== 5 || flags & 24)
+    throw Error("Choose a PIN-protected physical security key for Pollux SSH.");
+  if (result.getClientExtensionResults().credProps?.rk === false)
+    throw Error(
+      "This key did not save a discoverable credential. Use a FIDO2 key with resident storage.",
+    );
   const pub = await crypto.subtle.importKey(
     "spki",
     result.response.getPublicKey(),
@@ -245,29 +300,42 @@ async function enroll(signal) {
     ["verify"],
   );
   const point = new Uint8Array(await crypto.subtle.exportKey("raw", pub));
-  const host = new TextEncoder().encode(rpId);
-  if (!lean.relay_point(point.length, point[0], host.length))
-    throw Error("Invalid SSH registration data.");
-  const blob = [...auth.keyHeader, ...point, 0, 0, 0, host.length, ...host];
-  return {
-    id: base64(result.rawId),
-    key: auth.keyLine + base64(blob) + " relay@" + rpId,
-  };
+  return { id: base64(result.rawId), key: publicLine(point), resident: true };
 }
 
 async function sign(value, signal) {
-  const { response: r } = await navigator.credentials.get({
+  const selected = request.credential;
+  const resident =
+    selected.resident || selected.key.startsWith(auth.residentLine);
+  const result = await navigator.credentials.get({
     signal,
     publicKey: {
       rpId,
       challenge: bytes(value),
-      allowCredentials: [{ type: "public-key", id: bytes(credential.id) }],
-      userVerification: auth.verification,
+      hints: ["security-key"],
+      ...(selected.id
+        ? { allowCredentials: [{ type: "public-key", id: bytes(selected.id) }] }
+        : {}),
+      userVerification: resident ? "required" : auth.verification,
       timeout: auth.timeout,
     },
   });
+  const r = result.response;
+  if (resident) {
+    checkHardware(result);
+    const flags = new Uint8Array(r.authenticatorData)[32];
+    if (
+      (flags & 5) !== 5 ||
+      flags & 24 ||
+      (!selected.id && !r.userHandle?.byteLength)
+    )
+      throw Error(
+        "Select the Pollux SSH credential on your Titan and verify with its PIN.",
+      );
+  }
   return {
     kind: "assertion",
+    id: base64(result.rawId),
     auth: base64(r.authenticatorData),
     client: base64(r.clientDataJSON),
     signature: base64(r.signature),
@@ -316,6 +384,7 @@ function profile() {
 }
 function launch(epoch) {
   request = profile();
+  request.credential ??= { resident: true, key: importedKey() };
   const { rows, cols, ...options } = config.terminal;
   term = new Terminal({
     ...options,
@@ -403,6 +472,7 @@ async function dispatch(event, value, source = state.epoch) {
         credential = null;
         manualLocked = false;
         pairingMethod = "manual";
+        $("#existingPublic").value = "";
         $("#pub").value = user.value = pin.value = bridge.value = "";
         status("");
         if (name === "forget") {
@@ -504,10 +574,18 @@ async function dispatch(event, value, source = state.epoch) {
         break;
       case "sign":
         return done("assertion", await sign(value, begin()));
-      case "submit":
-        worker.postMessage(value);
+      case "submit": {
+        const { id, ...assertion } = value;
+        request.selectedId = id;
+        worker.postMessage(assertion);
         break;
+      }
       case "attach":
+        if (!credential) {
+          credential = { ...request.credential, id: request.selectedId };
+          $("#pub").value = credential.key;
+          $("#existingPublic").value = "";
+        }
         manualLocked = true;
         status("");
         $("#who").textContent =
@@ -529,6 +607,7 @@ async function dispatch(event, value, source = state.epoch) {
           value === "conpty",
         );
         return;
+      case "retryDiscovery":
       case "disconnect":
         cleanup();
         status(
@@ -548,6 +627,19 @@ async function dispatch(event, value, source = state.epoch) {
       status(failure(e));
       return;
     }
+    if (
+      name === "enroll" &&
+      ["ConstraintError", "NotSupportedError"].includes(e.name)
+    )
+      return done(
+        "failure",
+        "Use a FIDO2 security key with a PIN and space for discoverable credentials.",
+      );
+    if (["enroll", "sign"].includes(name) && e.name === "NotAllowedError")
+      return done(
+        "failure",
+        "Choose Security Key, insert or tap your Titan, and enter its PIN. Use the same Pollux hostname as setup.",
+      );
     done("failure", failure(e));
   }
 }
@@ -557,7 +649,7 @@ $("#close").onclick = () => guide.close();
 $("#reset").onclick = () => {
   if (
     confirm(
-      "Forget this browser’s Pollux profile? You will need to register again. This does not revoke SSH access.",
+      "Forget this browser’s profile? Keep a backup of any legacy sign-in before continuing. This does not revoke SSH access.",
     )
   )
     dispatch("forget");

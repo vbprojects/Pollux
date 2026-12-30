@@ -41,14 +41,26 @@ func Verify(answer string, challenge []byte, origin string, keys []byte) error {
 		return denied
 	}
 
-	// Only look up exact registered SK blobs in our dedicated per-user file.
-	// No commands from the key file are run. Dispatch is fixed in the server.
+	// A discoverable WebAuthn assertion does not include the public key.
+	// Only try keys explicitly enrolled with verify-required and enforce UV
+	// even when a known browser supplies the public blob. Legacy credentials
+	// still require an exact key match. Never execute commands from the file.
+	discover := len(a.Key) == 0
+	// Require user verification and reject backup-eligible/backed-up keys.
+	hardwareUV := a.Flags[0]&(4|8|16) == 4
+	if discover && !hardwareUV {
+		return denied
+	}
 	for _, line := range bytes.Split(keys, []byte{'\n'}) {
 		k, _, opts, _, err := ssh.ParseAuthorizedKey(line)
-		if err != nil || k.Type() != ssh.KeyAlgoSKECDSA256 || !bytes.Equal(k.Marshal(), a.Key) {
+		if err != nil || k.Type() != ssh.KeyAlgoSKECDSA256 || (!discover && !bytes.Equal(k.Marshal(), a.Key)) {
 			continue
 		}
-		if len(opts) != 4 || opts[0] != `from="127.0.0.1"` || opts[1] != "restrict" || opts[2] != "pty" || !strings.HasPrefix(opts[3], `command="`) {
+		resident := len(opts) == 5 && opts[4] == "verify-required"
+		if (discover && !resident) || (resident && !hardwareUV) {
+			continue
+		}
+		if (!resident && len(opts) != 4) || opts[0] != `from="127.0.0.1"` || opts[1] != "restrict" || opts[2] != "pty" || !strings.HasPrefix(opts[3], `command="`) {
 			continue
 		}
 		var fields struct {
@@ -57,11 +69,13 @@ func Verify(answer string, challenge []byte, origin string, keys []byte) error {
 			RP          string
 		}
 		if ssh.Unmarshal(k.Marshal(), &fields) != nil || fields.RP != site.Hostname() {
-			return denied
+			continue
 		}
 		// x/crypto verifies the RP digest, presence bit, counter and ES256
 		// signature against SHA256(clientDataJSON). No authenticator extensions.
-		return k.Verify(a.Client, &ssh.Signature{Format: k.Type(), Blob: a.Blob, Rest: a.Flags})
+		if k.Verify(a.Client, &ssh.Signature{Format: k.Type(), Blob: a.Blob, Rest: a.Flags}) == nil {
+			return nil
+		}
 	}
 	return denied
 }

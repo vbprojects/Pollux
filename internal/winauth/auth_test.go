@@ -1,6 +1,7 @@
 package winauth
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -37,6 +38,32 @@ func TestAssertion(t *testing.T) {
 		}
 		a, _ := json.Marshal(Assertion{blob, client, ssh.Marshal(struct{ R, S *big.Int }{r, s}), fields})
 		return string(a)
+	}
+	residentKeys := bytes.Replace(keys, []byte(" "+ssh.KeyAlgoSKECDSA256), []byte(",verify-required "+ssh.KeyAlgoSKECDSA256), 1)
+	withoutKey := func(s string) string {
+		var a Assertion
+		if err := json.Unmarshal([]byte(s), &a); err != nil {
+			t.Fatal(err)
+		}
+		a.Key = nil
+		b, _ := json.Marshal(a)
+		return string(b)
+	}
+	verified := sign(5, false)
+	discovered := withoutKey(verified)
+	for _, s := range []string{verified, discovered} {
+		if err := Verify(s, challenge, origin, residentKeys); err != nil {
+			t.Fatal("verified resident credential rejected", err)
+		}
+	}
+	if Verify(withoutKey(sign(1, false)), challenge, origin, residentKeys) == nil ||
+		Verify(sign(1, false), challenge, origin, residentKeys) == nil ||
+		Verify(withoutKey(sign(13, false)), challenge, origin, residentKeys) == nil ||
+		Verify(discovered, challenge, origin, keys) == nil ||
+		Verify(discovered, challenge, origin, nil) == nil ||
+		Verify(discovered, challenge, "https://other.test", residentKeys) == nil ||
+		Verify(discovered, []byte("other"), origin, residentKeys) == nil {
+		t.Fatal("accepted invalid discoverable sign-in")
 	}
 	valid := sign(1, false)
 	if err := Verify(valid, challenge, origin, keys); err != nil {

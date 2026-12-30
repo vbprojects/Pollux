@@ -13,7 +13,12 @@ export function parseCode(text) {
   } catch {}
   if (
     !data ||
-    Object.keys(data).sort().join() !== "host,pin,user" ||
+    !["host,pin,user", "host,pin,public,user"].includes(
+      Object.keys(data).sort().join(),
+    ) ||
+    ("public" in Object(data) &&
+      (typeof data.public !== "string" ||
+        !/^[A-Za-z0-9+/]{1,600}={0,2}$/.test(data.public))) ||
     typeof data.host !== "string" ||
     !hostname.test(data.host) ||
     typeof data.pin !== "string" ||
@@ -88,6 +93,8 @@ export function createPairing({ hosted, editable, endpoint, accept }) {
       method === "qr"
         ? "Check that these details match the code shown on your desktop."
         : "Compare this fingerprint with the one on your desktop. A first connection can be intercepted. Cancel if you are unsure.";
+    if (data.public)
+      $("#trustNote").textContent += " Includes your OpenSSH public key.";
     $("#candidate").hidden = false;
     $("#trustHost").textContent = data.host;
     $("#trustUser").textContent = data.user;

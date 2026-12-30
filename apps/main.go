@@ -37,8 +37,14 @@ type window struct {
 func main() {
 	if len(os.Args) > 1 {
 		var err error
-		if len(os.Args) == 5 && os.Args[1] == "pair" {
-			err = pair(os.Args[2], os.Args[3], os.Args[4])
+		if (len(os.Args) == 5 || len(os.Args) == 7) && os.Args[1] == "pair" {
+			var public string
+			if len(os.Args) == 7 {
+				if data, readErr := os.ReadFile(os.Args[6]); readErr == nil {
+					public = pairingKey(data, os.Args[5])
+				}
+			}
+			err = pair(os.Args[2], os.Args[3], os.Args[4], public)
 		} else {
 			err = serveHost(os.Args[1:])
 		}

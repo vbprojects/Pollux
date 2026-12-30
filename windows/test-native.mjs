@@ -17,7 +17,13 @@ const keys = join(state, "authorized_keys");
 assert.equal(readFileSync(keys).length, 0);
 const service = spawn(
   "pwsh",
-  ["-NoProfile", "-File", "./native/Pollux/Pollux.ps1", "-Local", "-QrFileOnly"],
+  [
+    "-NoProfile",
+    "-File",
+    "./native/Pollux/Pollux.ps1",
+    "-Local",
+    "-QrFileOnly",
+  ],
   { stdio: ["ignore", "pipe", "inherit"] },
 );
 let startup = "";
@@ -45,16 +51,20 @@ try {
   page.on("pageerror", console.error);
   const dev = await page.context().newCDPSession(page);
   await dev.send("WebAuthn.enable");
-  await dev.send("WebAuthn.addVirtualAuthenticator", {
-    options: {
-      protocol: "ctap2",
-      ctap2Version: "ctap2_1",
-      transport: "usb",
-      automaticPresenceSimulation: true,
-      hasUserVerification: true,
-      isUserVerified: true,
+  const { authenticatorId } = await dev.send(
+    "WebAuthn.addVirtualAuthenticator",
+    {
+      options: {
+        protocol: "ctap2",
+        ctap2Version: "ctap2_1",
+        transport: "usb",
+        hasResidentKey: true,
+        automaticPresenceSimulation: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+      },
     },
-  });
+  );
   await page.goto(url);
   for (let n = 0; n < 50 && !startup.includes(".png"); n++) await delay(100);
   const qr = startup.match(/Public pairing image: (.+?\.png)/)?.[1];
@@ -73,9 +83,25 @@ try {
   await page.waitForSelector("#pub");
   writeFileSync(keys, (await page.inputValue("#pub")) + "\n");
   for (let i = 0; i < 2; i++) {
+    if (i === 1) {
+      await page.reload();
+      await page.fill("#user", user);
+      await page.fill("#pin", pin);
+      assert.equal(await page.evaluate(() => localStorage.length), 0);
+      assert.equal(await page.innerText("#connectLabel"), "Use existing Titan");
+    }
     await page.click("#connect");
     await page.waitForSelector("#app-shell");
-    console.log("Windows SSH security-key login passed");
+    const { credentials } = await dev.send("WebAuthn.getCredentials", {
+      authenticatorId,
+    });
+    assert.equal(credentials.length, 1);
+    assert.ok(credentials[0].isResidentCredential);
+    console.log(
+      i
+        ? "Fresh Windows sign-in reused one discoverable Titan credential"
+        : "Windows SSH security-key login passed",
+    );
     await page.click("#app-tmux");
     await page.waitForSelector("#apps fieldset button:nth-child(2)");
     await page.click("#apps fieldset button:nth-child(2)");

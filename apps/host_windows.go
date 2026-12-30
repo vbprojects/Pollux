@@ -99,7 +99,7 @@ func serveHost(args []string) error {
 	}
 	pin := ssh.FingerprintSHA256(host.PublicKey())
 	if pairing {
-		return pair(args[1], user, pin)
+		return pair(args[1], user, pin, "")
 	}
 	fmt.Printf("Windows SSH user: %s\nHost fingerprint: %s\nPollux public keys: %s\n", user, pin, keys)
 	if install {

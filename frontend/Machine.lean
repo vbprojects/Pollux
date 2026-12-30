@@ -23,7 +23,7 @@ inductive Cmd where
   | ignore | showForm | restoreLegacy | wipe | block | enroll | registered
   | reveal | openVault | decrypt | restore | protect | encrypt | persist | saved
   | failed | markEdited | launch | start | acceptHost | sign | submit
-  | attach | runTool | showResult | receive | transmit | display | write | resize | disconnect | copy | forget
+  | attach | runTool | showResult | receive | transmit | display | write | resize | disconnect | retryDiscovery | copy | forget
   deriving Repr, DecidableEq
 
 inductive Control where
@@ -49,7 +49,7 @@ def control (s : Phase) (p : Profile) : Control → Bool
   | .mayCopy => s == .ready
   | .save => s == .ready && savable p
   | .lock => stored p && s != .locked && s != .opening && s != .decrypting
-  | .connect => s == .ready && p != .empty
+  | .connect => s == .fresh || (s == .ready && p != .empty)
   | .idleTimer => stored p && s == .ready
   | .terminal => s == .online
 
@@ -74,7 +74,7 @@ def decideEvent (s : Phase) (p : Profile) (e : Event) : Cmd :=
   | .saved => if s == .committing then .saved else .ignore
   | .failure =>
     if s == .enrolling || s == .opening || s == .decrypting || s == .protecting || s == .sealing || s == .committing then .failed
-    else if session s then .disconnect else .ignore
+    else if session s then (if p == .empty then .retryDiscovery else .disconnect) else .ignore
   | .edit => if s == .ready && stored p then .markEdited else .ignore
   | .connect => if control s p .connect then .launch else .ignore
   | .ready => if s == .loading then .start else .ignore
@@ -89,7 +89,7 @@ def decideEvent (s : Phase) (p : Profile) (e : Event) : Cmd :=
   | .request => if s == .online then .transmit else .ignore
   | .input => if s == .online then .write else .ignore
   | .resize => if s == .online then .resize else .ignore
-  | .closed | .detach => if session s then .disconnect else .ignore
+  | .closed | .detach => if session s then (if p == .empty then .retryDiscovery else .disconnect) else .ignore
   | .copy => if control s p .mayCopy then .copy else .ignore
 
 @[export relay_command]
@@ -98,7 +98,7 @@ def command (s : Phase) (p : Profile) (e : Event) (current source : UInt32) : Cm
 
 @[export relay_phase]
 def advance (s : Phase) : Cmd → Phase
-  | .showForm => .fresh
+  | .showForm | .retryDiscovery => .fresh
   | .block => .blocked
   | .wipe | .forget => .locked
   | .enroll => .enrolling
@@ -121,6 +121,7 @@ def advance (s : Phase) : Cmd → Phase
 def profileAfter (p : Profile) : Cmd → Profile
   | .restoreLegacy => .legacy
   | .wipe | .restore | .saved => .encrypted
+  | .attach => if p == .empty then .temporary else p
   | .registered => .temporary
   | .markEdited => .edited
   | .forget => .empty
@@ -128,7 +129,7 @@ def profileAfter (p : Profile) : Cmd → Profile
 
 @[export relay_rotate]
 def rotate : Cmd → Bool
-  | .enroll | .openVault | .protect | .launch | .disconnect | .failed | .wipe | .forget => true
+  | .enroll | .openVault | .protect | .launch | .disconnect | .retryDiscovery | .failed | .wipe | .forget => true
   | _ => false
 
 -- Vault metadata and the browser extension result are checked before use.

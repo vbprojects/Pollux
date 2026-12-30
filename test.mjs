@@ -88,6 +88,7 @@ LogLevel VERBOSE
         hasPrf: false,
         hasUserVerification: true,
         isUserVerified: true,
+        hasResidentKey: true,
         transport: "usb",
         automaticPresenceSimulation: true,
       },
@@ -133,28 +134,36 @@ LogLevel VERBOSE
   ).trim();
   try {
     // Exercise the live decoder with a camera stream from the desktop PNG.
-    await page.evaluate(async (bytes) => {
-      const bitmap = await createImageBitmap(new Blob([new Uint8Array(bytes)]));
-      const canvas = document.createElement("canvas");
-      canvas.width = canvas.height = bitmap.width;
-      canvas.getContext("2d").drawImage(bitmap, 0, 0);
-      navigator.mediaDevices.getUserMedia = async () => {
-        delete navigator.mediaDevices.getUserMedia;
-        const stream = canvas.captureStream(5);
-        window.testTrack = stream.getVideoTracks()[0];
-        const redraw = setInterval(() => {
-          if (window.testTrack.readyState === "ended") {
-            clearInterval(redraw);
-            bitmap.close();
-          } else canvas.getContext("2d").drawImage(bitmap, 0, 0);
-        }, 100);
-        return stream;
-      };
-    }, [...readFileSync(qr)]);
+    await page.evaluate(
+      async (bytes) => {
+        const bitmap = await createImageBitmap(
+          new Blob([new Uint8Array(bytes)]),
+        );
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = bitmap.width;
+        canvas.getContext("2d").drawImage(bitmap, 0, 0);
+        navigator.mediaDevices.getUserMedia = async () => {
+          delete navigator.mediaDevices.getUserMedia;
+          const stream = canvas.captureStream(5);
+          window.testTrack = stream.getVideoTracks()[0];
+          const redraw = setInterval(() => {
+            if (window.testTrack.readyState === "ended") {
+              clearInterval(redraw);
+              bitmap.close();
+            } else canvas.getContext("2d").drawImage(bitmap, 0, 0);
+          }, 100);
+          return stream;
+        };
+      },
+      [...readFileSync(qr)],
+    );
     await page.click("#pair");
     await page.waitForSelector("#trust");
     assert.equal(await page.innerText("#trustPin"), pin);
-    assert.equal(await page.evaluate(() => window.testTrack.readyState), "ended");
+    assert.equal(
+      await page.evaluate(() => window.testTrack.readyState),
+      "ended",
+    );
     await page.click("#review [data-close]");
     assert.equal(await page.inputValue("#pin"), "");
     await page.click("#pair");
@@ -196,6 +205,41 @@ LogLevel VERBOSE
   const count = async () =>
     (await cd.send("WebAuthn.getCredentials", { authenticatorId }))
       .credentials[0].signCount;
+  const enrolled = (
+    await cd.send("WebAuthn.getCredentials", { authenticatorId })
+  ).credentials;
+  assert.equal(enrolled.length, 1);
+  assert.equal(enrolled[0].isResidentCredential, true);
+  const original = await page.inputValue("#pub");
+  assert.match(original, /,verify-required sk-ecdsa/);
+  await page.reload();
+  const secondQR = run(
+    dir + "/helper",
+    "pair",
+    "localhost",
+    userInfo().username,
+    pin,
+    "localhost",
+    dir + "/authorized_keys",
+  ).trim();
+  try {
+    await page.click("#pair");
+    await page.setInputFiles("#qrFile", secondQR);
+    await page.click("#trust");
+    assert.ok(original.includes(await page.inputValue("#existingPublic")));
+    assert.match(await page.inputValue("#existingPublic"), /^sk-ecdsa-/);
+  } finally {
+    rmSync(secondQR, { force: true });
+  }
+  await page.reload();
+  await page.fill("#user", userInfo().username);
+  await page.fill("#pin", "SHA256:" + "A".repeat(43));
+  await page.click("#openSSH summary");
+  await page.fill("#existingPublic", "invalid public key");
+  await page.click("#connect");
+  await page.waitForSelector("#register:enabled");
+  assert.match(await page.innerText("#status"), /Paste one Pollux/);
+  await page.fill("#existingPublic", original);
   const beforeMismatch = await count();
   assert.match(await connect(), /fingerprint mismatch/);
   assert.equal(await count(), beforeMismatch);
@@ -220,6 +264,9 @@ LogLevel VERBOSE
     "QR review, wrong pin, discovery cancellation, trust before signing and connected settings passed",
   );
   const keyLine = await page.inputValue("#pub");
+  assert.equal(keyLine, original);
+  assert.deepEqual(await ids(authenticatorId), [enrolled[0].credentialId]);
+  console.log("Fresh OpenSSH sign-in reused one discoverable Titan credential");
   const vaultName = "relay.profile.v1";
   const save = async () => {
     await page.click("#save");
@@ -529,6 +576,9 @@ exec /bin/sh "$@"
     options: {
       protocol: "ctap2",
       transport: "usb",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
       automaticPresenceSimulation: true,
     },
   });

@@ -97,8 +97,14 @@
               <div>
                 Security key<small id="label">Google Titan · WebAuthn</small>
               </div>
-              <button id="register" type="button">Register key</button>
+              <button id="register" type="button">Set up Titan</button>
             </div>
+            <details id="openSSH">
+              <summary>Using OpenSSH?</summary>
+              <label for="existingPublic">Existing Pollux public key</label>
+              <textarea id="existingPublic" rows="2" maxlength="4096" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Paste the public line from authorized_keys"></textarea>
+              <small>OpenSSH needs the public line on each new browser. Leave this blank for native Windows.</small>
+            </details>
             <aside hidden>
               <label for="pub">Add to the desktop’s authorized_keys</label
               ><textarea id="pub" readonly rows="3"></textarea
@@ -112,7 +118,7 @@
               </div>
             </div>
             <button id="connect" class="primary" disabled>
-              <b>›_</b> Connect
+              <b>›_</b> <span id="connectLabel">Use existing Titan</span>
             </button>
           </form>
           <p role="status" id="status"></p>
@@ -135,9 +141,16 @@
           <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>
         </li>
         <li>
-          Register your Titan. Append the entire public key line to the file
+          For first-time setup, choose Set up Titan. Choose Security Key and
+          enter the PIN on a discoverable FIDO2 key. Append the entire public key line to the file
           printed by setup. For OpenSSH, use
           <code>~/.ssh/authorized_keys</code>Keep the file private.
+        </li>
+        <li>
+          On another device, open the same Pollux hostname, verify your
+          desktop and choose Use existing Titan. Select Pollux SSH on the key.
+          For OpenSSH, paste your existing public line under Using OpenSSH first.
+          Older browser-bound credentials need one new setup.
         </li>
         <li>
           Choose Encrypt &amp; save to remember this profile on this device.

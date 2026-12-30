@@ -107,7 +107,7 @@ if ((pair)); then
   ((deps + enable + start + check + apps_only == 0)) || die "Run --pair separately after installing Pollux"
   [[ -x $bin/pollux-apps ]] || die "Install the latest Pollux package first"
   fp=$(ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub | awk '{print $2}') || die "Cannot read the local SSH host key"
-  image=$("$bin/pollux-apps" pair "${host:-localhost}" "$(id -un)" "$fp")
+  image=$("$bin/pollux-apps" pair "${host:-localhost}" "$(id -un)" "$fp" "${ui:-${host:-localhost}}" "$HOME/.ssh/authorized_keys")
   printf 'Public pairing image: %s\n' "$image"
   if [[ $os == macos ]]; then open "$image"
   elif [[ -n ${DISPLAY:-}${WAYLAND_DISPLAY:-} ]] && command -v xdg-open >/dev/null; then xdg-open "$image"; fi

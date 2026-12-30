@@ -16,13 +16,24 @@ Without an active name, Pollux uses http://localhost:8791/ on the desktop. Use `
 
 For optional public access, see [Windows Funnel setup and security controls](windows/standalone/README.md#optional-public-access-on-standalone-windows). This requires a build with the `-Funnel` option. Keep the default private mode if all clients use Tailscale.
 
+## Use one Titan across browsers
+
+1. **Choose a stable hostname.** Open the same HTTPS hostname on every device. The Pages site, a Tailscale hostname and localhost have separate WebAuthn registrations. A USB-C connector alone does not guarantee support. You need FIDO2 discoverable credentials, ES256, and a PIN or other user verification.
+2. **Once per hostname**, choose **Set up Titan**, select the physical security key and complete verification. Append the complete public line, including `verify-required`, to the desktop account's authorized keys. Upgrade the native Windows host first. Versions through v0.2.0 do not support this sign-in method.
+3. **On each additional device**, pair the desktop, check the fingerprint, and choose **Use existing Titan**. Select **Pollux SSH** on the security key, not the device passkey for profile storage. Windows checks the assertion against its authorized keys. The private key stays on the Titan. Pollux does not verify manufacturer attestation.
+4. **OpenSSH only** needs the public key before signing. Regenerate the desktop QR with `bash setup.sh --pair` after authorization. If exactly one matching Pollux entry exists, it includes the public key. Otherwise paste the existing public line under **Using OpenSSH?**. Never paste private key material.
+
+Device passkeys only unlock optional encrypted profiles in each browser. After signing in on a new device, detach and choose **Encrypt & save** to remember your settings. Without saving, you can still sign in again with your Titan.
+
+**Upgrading from a browser-bound credential** — Existing profiles keep working. Older credentials cannot be converted in place. Keep your recovery login and use a fresh browser profile on the same hostname for the one-time setup. Confirm access from a second browser before removing any old authorized key lines. Forgetting a local profile does not revoke the Titan on the host.
+
 ## Pair a desktop
 
-* **QR code** — Standalone Windows opens the QR at startup. Run `.\Pollux.ps1 -Pair` to reopen it or `bash setup.sh --pair` on Ubuntu or macOS. To override the detected or saved private hostname, use `.\Pollux.ps1 -Pair -PrivateHost desktop.example.ts.net` or `bash setup.sh --pair --host desktop.example.ts.net`. A localhost code only works on the desktop. Choose **Pair with QR code** to scan or import the PNG. Review the hostname, username and ED25519 fingerprint. These are the only fields in the code. Only use a code from your trusted desktop.
+* **QR code** — Standalone Windows opens the QR at startup. Run `.\Pollux.ps1 -Pair` to reopen it or `bash setup.sh --pair` on Ubuntu or macOS. To override the detected or saved private hostname, use `.\Pollux.ps1 -Pair -PrivateHost desktop.example.ts.net` or `bash setup.sh --pair --host desktop.example.ts.net`. A localhost code only works on the desktop. Choose **Pair with QR code** to scan or import the PNG. Review the hostname, username and ED25519 fingerprint. An OpenSSH code may also include the authorized public key. Only use a code from your trusted desktop.
 * **Trust on first use** — Enter your username and choose **Discover**, or leave the fingerprint blank when connecting. Check the displayed fingerprint against the desktop before accepting. An attacker on the first connection could present their own key.
 * **Manual** — Paste the complete `SHA256:…` fingerprint from the desktop.
 
-Registration and SSH authorization are still required. Choose **Encrypt & save** to remember the pin with your device passkey. Otherwise it lasts only in this tab. A mismatch blocks sign-in before the Titan prompt. If you intentionally changed the desktop key, disconnect, verify the new key locally, choose **Settings → Replace fingerprint**, pair again and save. Settings also provides profile controls and terminal text size.
+Registration and SSH authorization are required once per site and host account. Choose **Encrypt & save** to remember the pin with your device passkey. Otherwise it lasts only in this tab. A mismatch blocks sign-in before the Titan prompt. If you intentionally changed the desktop key, disconnect, verify the new key locally, choose **Settings → Replace fingerprint**, pair again and save. Settings also provides profile controls and terminal text size.
 
 ## Set up Ubuntu or macOS
 
@@ -139,12 +150,12 @@ Alternatively use a private TLS reverse proxy that preserves Origin and forwards
 
 1. Open the HTTPS URL on your phone. Install via Add to Home Screen if desired, then launch it before enrolling. Some mobile browsers isolate installed app storage.
 2. Pair your desktop using one of the options above.
-3. Select Register key and choose your physical Titan via USB or NFC. This creates a fresh WebAuthn credential. Existing ssh-keygen key handles are not imported.
+3. Select **Set up Titan** once and choose your physical Titan via USB or NFC. For an already enrolled Titan, choose **Use existing Titan** as described above.
 4. Copy the complete generated line to the desktop via a trusted channel. Append it as one line to that user's ~/.ssh/authorized_keys without overwriting existing entries. Use mode 700 for ~/.ssh and 600 for authorized_keys. Preserve all options including the loopback restriction and forced command selector.
 5. Choose **Encrypt & save** to persist the profile. Create a device passkey to unlock it after reload. Existing encrypted profiles can use **Switch to device passkey** after unlocking with the original key.
 6. Connect and touch the Titan. The session is named relay. Detach closes the connection and leaves tmux running. Reconnect with another touch. Exiting the last shell ends the session. The touch strip scrolls horizontally. ^B is the default tmux prefix.
 
-Relay encrypts saved profiles using the device passkey’s WebAuthn PRF and AES-256-GCM. The passkey provider may sync the passkey. The Titan is reserved for SSH authentication. With no PRF support, new registrations stay in memory only. Existing plaintext records remain until successful migration or manual removal. See [local storage and recovery](lean-http/README.md#local-profile-encryption). The signing key stays on the authenticator. Clearing storage or switching browser profiles requires re-enrollment in this prototype. Remove old authorized_keys lines to revoke access. A tmux shell gives full access as the desktop user. The forced command is not a sandbox. Keep a separate recovery login.
+Relay encrypts saved profiles using the device passkey’s WebAuthn PRF and AES-256-GCM. The passkey provider may sync the passkey. The Titan is reserved for SSH authentication. With no PRF support, new registrations stay in memory only. Existing plaintext records remain until successful migration or manual removal. See [local storage and recovery](lean-http/README.md#local-profile-encryption). The signing key stays on the authenticator. After clearing storage, use your discoverable Titan credential and verify the desktop again. Remove old authorized_keys lines to revoke access. A tmux shell gives full access as the desktop user. The forced command is not a sandbox. Keep a separate recovery login.
 
 ## Build and test from source
 

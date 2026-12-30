@@ -1058,3 +1058,11 @@ option {
     background: #21303b;
   }
 }
+#openSSH {
+  margin: -4px 0 18px;
+}
+#openSSH summary {
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 14px;
+}

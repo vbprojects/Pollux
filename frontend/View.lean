@@ -15,7 +15,7 @@ def bindings : List Binding := [
   .enabled "#register" .register, .visible "#vault" .credential,
   .enabled "#save" .save, .visible "#lock" .lock, .enabled "#connect" .connect,
   .enabled "#copy" .mayCopy, .visible "#session" .terminal,
-  .text "#register" .credential "Public key" "Register key",
+  .text "#register" .credential "Public key" "Set up Titan",
   .text "#label" .credential "Registered · WebAuthn" "Google Titan · WebAuthn",
   .text "#subtitle" .locked "Your saved profile is locked on this device." "Access Codex and your terminal over SSH.",
   .text "#save" .lock "Save changes" "Encrypt & save"]
