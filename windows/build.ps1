@@ -17,8 +17,13 @@ try {
     Invoke-Checked leanc -O2 -o "$out/pollux.exe" "$dir/Server.c" lean-http/handshake-win.c -lcrypt32
     Copy-Item public,policy.json,THIRD_PARTY.txt,setup.sh,windows/Pollux.ps1,windows/Native.ps1,windows/cygwin.sh,windows/session.sh,windows/README.md "$out/" -Recurse
     Copy-Item "$prefix/LICENSE","$prefix/LICENSES" "$out/lean-http/"
-    Invoke-Checked go test ./apps
+    Invoke-Checked go test ./apps ./internal/winauth
     Invoke-Checked go build -trimpath -ldflags '-s -w' -o "$out/pollux-apps.exe" ./apps
+    $portable = "$dir/native/Pollux"
+    New-Item -ItemType Directory -Path $portable -Force | Out-Null
+    Copy-Item public,THIRD_PARTY.txt,windows/standalone/*,"$out/pollux.exe","$out/pollux-apps.exe","$prefix/LICENSE","$prefix/LICENSES" "$portable/" -Recurse
+    $native = 'pollux-windows-native-x86_64.zip'
+    Compress-Archive -Path $portable -DestinationPath $native -Force
     $env:GOOS = 'linux'
     $env:GOARCH = 'amd64'
     $env:CGO_ENABLED = '0'
@@ -28,6 +33,8 @@ try {
     Compress-Archive -Path $out -DestinationPath $zip -Force
     $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
     Set-Content SHA256SUMS "$hash  $zip" -Encoding ascii
+    $hash = (Get-FileHash $native -Algorithm SHA256).Hash.ToLowerInvariant()
+    Add-Content SHA256SUMS "$hash  $native" -Encoding ascii
 } finally {
     Remove-Item -LiteralPath $dir -Recurse -Force
 }

@@ -1,5 +1,5 @@
 // App definitions and actions ship with the PWA. Remote values are data only.
-const apps = [
+const registry = [
   {
     id: "codex",
     label: "Codex",
@@ -194,7 +194,13 @@ function kernels({ body, act, dirty }, names) {
   );
 }
 
-export function createLauncher(send, activate) {
+export function createLauncher(send, activate, native = false) {
+  const apps = registry.map((app) =>
+    native && app.id === "tmux"
+      ? { ...app, label: "Terminals", detail: "PowerShell windows" }
+      : app,
+  );
+
   const root = $("#apps"),
     session = $("#session"),
     pending = new Map(),
@@ -303,6 +309,7 @@ export function createLauncher(send, activate) {
     $("#expand").hidden = id !== "shell";
     $("#mode").textContent = id === "shell" ? "Chat" : "Terminal";
     root.hidden = !deck;
+    if (id === "tmux") views.delete(id);
     if (app?.render && !views.has(id)) views.set(id, panel(app));
     root.replaceChildren(views.get(id) ?? home);
     root.scrollTop = 0;
@@ -312,6 +319,8 @@ export function createLauncher(send, activate) {
   $("#mode").onclick = () => open(current === "shell" ? "codex" : "shell");
   open(null);
   return {
+    native,
+    windows: () => open("tmux"),
     invoke,
     receive,
     dispose() {

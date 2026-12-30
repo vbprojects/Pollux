@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/asn1"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"math/big"
 	"net"
+	"relay/internal/winauth"
+	"strings"
 	"syscall/js"
 	"time"
 
@@ -71,7 +74,33 @@ func run(m js.Value) error {
 	}
 	defer ws.CloseNow()
 	conn := websocket.NetConn(context.Background(), ws, websocket.MessageBinary)
-	config := &ssh.ClientConfig{User: m.Get("user").String(), Auth: []ssh.AuthMethod{ssh.PublicKeys(signer{key})},
+	pin := m.Get("pin").String()
+	backend := ""
+	interactive := ssh.KeyboardInteractive(func(name, instruction string, questions []string, echoes []bool) ([]string, error) {
+		if name != winauth.Method || len(questions) != 1 || len(echoes) != 1 || echoes[0] {
+			return nil, errors.New("unknown SSH challenge")
+		}
+		data, err := b64.DecodeString(questions[0])
+		prefix := winauth.Prefix(pin)
+		if err != nil || len(data) != len(prefix)+32 || !strings.HasPrefix(string(data), prefix) {
+			return nil, errors.New("invalid Windows challenge")
+		}
+		sig, err := (signer{key}).Sign(nil, data)
+		if err != nil {
+			return nil, err
+		}
+		var extra struct {
+			Origin             string
+			Client, Extensions []byte
+		}
+		if ssh.Unmarshal(sig.Rest[5:], &extra) != nil || len(extra.Extensions) > 0 {
+			return nil, errors.New("unsupported assertion extensions")
+		}
+		answer, err := json.Marshal(winauth.Assertion{Key: key.Marshal(), Client: extra.Client, Blob: sig.Blob, Flags: sig.Rest[:5]})
+		backend = "conpty"
+		return []string{string(answer)}, err
+	})
+	config := &ssh.ClientConfig{User: m.Get("user").String(), Auth: []ssh.AuthMethod{ssh.PublicKeys(signer{key}), interactive},
 		HostKeyAlgorithms: []string{ssh.KeyAlgoED25519},
 		HostKeyCallback: func(_ string, _ net.Addr, k ssh.PublicKey) error {
 			if ssh.FingerprintSHA256(k) != m.Get("pin").String() {
@@ -104,7 +133,7 @@ func run(m js.Value) error {
 	if err = session.Start(sessionCommand); err != nil {
 		return err
 	}
-	send("connected", "")
+	send("connected", backend)
 	var rpc chan string
 	defer func() {
 		if rpc != nil {

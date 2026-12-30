@@ -35,19 +35,29 @@ type window struct {
 }
 
 func main() {
-	fmt.Println("POLLUX-APPS/1")
+	if len(os.Args) > 1 {
+		if err := serveHost(os.Args[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	serveApp(os.Stdin, os.Stdout, handle)
+}
+func serveApp(in io.Reader, out io.Writer, action func(request) (any, error)) {
+	fmt.Fprintln(out, "POLLUX-APPS/1")
 	var r request
-	data, err := io.ReadAll(io.LimitReader(os.Stdin, (512<<10)+2))
+	data, err := io.ReadAll(io.LimitReader(in, (512<<10)+2))
 	var result any
 	if err != nil || len(data) > (512<<10)+1 || json.Unmarshal(data, &r) != nil || len(r.Text) > 64<<10 {
 		err = errors.New("Invalid request or text exceeds 64 KiB")
 	} else {
-		result, err = handle(r)
+		result, err = action(r)
 	}
 	if err != nil {
 		result = map[string]string{"error": err.Error()}
 	}
-	json.NewEncoder(os.Stdout).Encode(result)
+	json.NewEncoder(out).Encode(result)
 }
 
 type limited struct{ buf bytes.Buffer }

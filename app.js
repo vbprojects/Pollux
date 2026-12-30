@@ -347,7 +347,9 @@ async function dispatch(event, value, source = state.epoch) {
         break;
       case "attach":
         status("");
-        $("#who").textContent = request.user + config.sessionLabel;
+        $("#who").textContent =
+          request.user +
+          (value === "conpty" ? " / Windows" : config.sessionLabel);
         render();
         term.open($("#terminal"));
         done("resize");
@@ -361,6 +363,7 @@ async function dispatch(event, value, source = state.epoch) {
             done("resize");
             if (id === "shell") term.focus();
           },
+          value === "conpty",
         );
         return;
       case "disconnect":
@@ -402,7 +405,7 @@ $("#save").onclick = () => {
   if (form.reportValidity()) dispatch("save");
 };
 $("#detach").onclick = () =>
-  dispatch("detach", "Detached. Reconnect to resume tmux.");
+  dispatch("detach", "Detached. Reconnect to resume your terminal.");
 form.oninput = () => dispatch("edit");
 form.onsubmit = (e) => {
   e.preventDefault();
@@ -416,13 +419,14 @@ function updateDraft() {
 draft.oninput = updateDraft;
 for (const action of ["launch", "resume", "windows", "previous"]) {
   $("#" + action).onclick = async () => {
-    if (action === "launch" || action === "resume") {
+    if (launcher?.native && action === "windows") return launcher.windows();
+    if (action === "launch" || action === "resume" || launcher?.native) {
       const notice = $("#launchNotice"),
         current = launcher;
       notice.hidden = true;
       try {
         await current.invoke(
-          action === "launch" ? "tmux.codex" : "tmux.resume",
+          action === "launch" ? "tmux.codex" : "tmux." + action,
         );
       } catch (e) {
         if (launcher === current) {

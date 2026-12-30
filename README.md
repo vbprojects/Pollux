@@ -2,9 +2,11 @@
 
 ## Set up Windows
 
-[Windows x64 ZIP](https://vbprojects.github.io/Pollux/downloads/pollux-windows-x86_64.zip) · [Checksums](https://vbprojects.github.io/Pollux/downloads/SHA256SUMS) · [Windows setup and troubleshooting](windows/README.md)
+[Standalone Windows x64 ZIP](https://vbprojects.github.io/Pollux/downloads/pollux-windows-native-x86_64.zip) · [Checksums](https://vbprojects.github.io/Pollux/downloads/SHA256SUMS) · [Windows setup](windows/standalone/README.md)
 
-Extract the ZIP and open a regular PowerShell in the Pollux folder. For a Windows desktop without WSL, run `.\Pollux.ps1 -Native -Install -Deps`, follow the printed Codex login instructions, then run `.\Pollux.ps1 -Native`. Windows runs Codex and the app helper. Cygwin supplies a private OpenSSH server, Bash and tmux. Use the printed Cygwin username, fingerprint and authorized_keys location. The [Windows guide](windows/README.md) also covers existing Cygwin installations and the optional Ubuntu WSL2 backend.
+Extract the ZIP and open regular PowerShell in the Pollux folder. Run `.\Pollux.ps1 -Install -Deps`, follow the printed Codex login instructions, then run `.\Pollux.ps1`. Open http://localhost:8791/ and use the printed Windows username, fingerprint and key file. The embedded SSH endpoint and PowerShell terminals use Windows directly. No Cygwin, WSL or OpenSSH service is needed.
+
+The [compatibility ZIP](https://vbprojects.github.io/Pollux/downloads/pollux-windows-x86_64.zip) retains the [Cygwin and WSL backends](windows/README.md).
 
 ## Set up Ubuntu or macOS
 

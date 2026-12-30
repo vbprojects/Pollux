@@ -7,31 +7,17 @@ import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
 
 assert.equal(process.env.GITHUB_ACTIONS, "true");
-const bash = join(
-  process.env.LOCALAPPDATA,
-  "Pollux",
-  "cygwin64",
-  "bin",
-  "bash.exe",
-);
-function cyg(command) {
-  return execFileSync(
-    bash,
-    [
-      "-c",
-      'export PATH=/usr/bin:/bin; export HOME=$(getent passwd "$(id -u)" | cut -d: -f6); ' +
-        command,
-    ],
-    { encoding: "utf8" },
-  ).trim();
-}
-const user = cyg("id -un");
-const pin = cyg('ssh-keygen -lf "$HOME/.pollux/host.pub"').split(" ")[1];
-const keys = cyg('cygpath -w "$HOME/.pollux/authorized_keys"');
+const user = process.env.USERNAME;
+const state = join(process.env.LOCALAPPDATA, "Pollux", "Windows");
+const installed = execFileSync("./native/Pollux/pollux-apps.exe", ["install"], {
+  encoding: "utf8",
+});
+const pin = installed.match(/SHA256:[A-Za-z0-9+/]{43}/)[0];
+const keys = join(state, "authorized_keys");
 assert.equal(readFileSync(keys).length, 0);
 const service = spawn(
   "pwsh",
-  ["-NoProfile", "-File", "./native/Pollux/Pollux.ps1", "-Native"],
+  ["-NoProfile", "-File", "./native/Pollux/Pollux.ps1"],
   { stdio: "inherit" },
 );
 let browser, page;
@@ -73,19 +59,22 @@ try {
   for (let i = 0; i < 2; i++) {
     await page.click("#connect");
     await page.waitForSelector("#app-shell");
-    console.log("Cygwin SSH security-key login passed");
+    console.log("Windows SSH security-key login passed");
     await page.click("#app-tmux");
     await page.waitForSelector("#apps fieldset button:nth-child(2)");
     await page.click("#apps fieldset button:nth-child(2)");
     await page.waitForSelector("#terminal");
     if (!i) {
-      await page.keyboard.type("echo POLLUX-$((21*2))");
+      await page.waitForFunction(() =>
+        document.querySelector(".xterm-rows")?.textContent.includes("PS "),
+      );
+      await page.keyboard.type("Write-Output ('POLLUX-' + (21*2))");
       await page.keyboard.press("Enter");
     }
     await page.waitForFunction(() =>
       document.querySelector(".xterm-rows")?.textContent.includes("POLLUX-42"),
     );
-    console.log("tmux and native app helper passed");
+    console.log("ConPTY and native app helper passed");
     await page.click("#home");
     await page.click("#app-codex");
     await page.waitForSelector("#newChat:enabled");

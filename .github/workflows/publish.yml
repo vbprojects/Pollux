@@ -108,11 +108,11 @@ jobs:
       - name: Compile and test Windows bridge and both app helpers
         shell: pwsh
         run: ./windows/build.ps1
-      - name: Exercise native Windows apps over Cygwin SSH
+      - name: Exercise standalone Windows SSH, ConPTY and native Codex
         shell: pwsh
         run: |
-          Expand-Archive pollux-windows-x86_64.zip native
-          ./native/Pollux/Pollux.ps1 -Native -Install -Deps
+          Expand-Archive pollux-windows-native-x86_64.zip native
+          ./native/Pollux/Pollux.ps1 -Install -Deps
           npm ci --ignore-scripts
           if ($LASTEXITCODE -ne 0) { throw 'Browser test dependencies failed' }
           node windows/test-native.mjs
@@ -121,6 +121,7 @@ jobs:
           name: pollux-windows-x86_64
           path: |
             pollux-windows-x86_64.zip
+            pollux-windows-native-x86_64.zip
             SHA256SUMS
           if-no-files-found: error
   deploy:
