@@ -106,6 +106,9 @@ if ((check)); then
 fi
 ((EUID != 0)) || die "Run as the desktop user, without sudo. The installer asks for sudo when necessary."
 if ((enable)) && [[ $os == macos ]]; then die "Use macOS System Settings > General > Sharing > Remote Login."; fi
+if [[ -e $bin/pollux-apps || -L $bin/pollux-apps ]]; then
+  [[ -L $bin/pollux-apps && $(readlink "$bin/pollux-apps") == "$base"/host.*/lean-http/pollux-apps ]] || die "Will not overwrite $bin/pollux-apps"
+fi
 if [[ -e $bin/pollux || -L $bin/pollux ]]; then
   [[ -f $bin/pollux && ! -L $bin/pollux ]] && grep -qx '# Pollux managed launcher' "$bin/pollux" || die "Will not overwrite $bin/pollux"
 fi
@@ -146,7 +149,7 @@ elif [[ $os == macos ]] && ((deps)); then
   for pkg in openssl@3 tmux; do brew list --versions "$pkg" >/dev/null || brew install "$pkg"; done
   command -v codex >/dev/null || brew install --cask codex
 fi
-if [[ ! -x $src/lean-http/relay-http || ! -f $src/public/ssh.wasm ]]; then
+if [[ ! -x $src/lean-http/pollux-apps || ! -x $src/lean-http/relay-http || ! -f $src/public/ssh.wasm ]]; then
   url=https://vbprojects.github.io/Pollux/downloads
   archive=pollux-$target.tar.gz
   fetch "$url/SHA256SUMS" "$tmp/sums"
@@ -155,7 +158,7 @@ if [[ ! -x $src/lean-http/relay-http || ! -f $src/public/ssh.wasm ]]; then
   tar -xzf "$tmp/package" -C "$tmp"
   src=$tmp/pollux
 fi
-[[ -x $src/lean-http/relay-http && -f $src/public/app.js && -f $src/public/ssh.wasm ]] || die "Incomplete package"
+[[ -x $src/lean-http/pollux-apps && -x $src/lean-http/relay-http && -f $src/public/app.js && -f $src/public/ssh.wasm ]] || die "Incomplete package"
 if [[ $os == macos ]]; then
   otool -L "$src/lean-http/relay-http" | awk '/libcrypto/ {print $1}' | while IFS= read -r lib; do
     [[ -f $lib ]] || die "Missing $lib. Install Homebrew openssl@3."
@@ -166,6 +169,8 @@ else
 fi
 release=$(mktemp -d "$base/host.XXXXXXXX")
 mkdir "$release/lean-http"
+install -m 700 "$src/lean-http/pollux-apps" "$release/lean-http/pollux-apps"
+ln -sfn "$release/lean-http/pollux-apps" "$bin/pollux-apps"
 install -m 700 "$src/lean-http/relay-http" "$release/lean-http/relay-http"
 cp -R "$src/public" "$src/policy.json" "$src/THIRD_PARTY.txt" "$release/"
 for file in LICENSE LICENSES; do
@@ -194,5 +199,6 @@ if [[ -n $ui ]]; then echo "Open https://vbprojects.github.io/Pollux/ and enter 
 elif [[ -n $host ]]; then echo "Open https://$host/"
 else echo 'Open http://localhost:8791/'; fi
 if [[ -n $host ]]; then echo "Forward https://$host privately to 127.0.0.1:8791 with WebSocket support."; fi
-echo "Register the Titan, then add only your own generated public key line to ~/.ssh/authorized_keys."
+echo "For upgrades, replace your existing Pollux authorized_keys line using Public key after unlocking."
+echo "For new installs, register the Titan, then add only your own generated public key line to ~/.ssh/authorized_keys."
 if ((start)); then rm -rf "$tmp"; trap - EXIT; exec "$bin/pollux"; fi

@@ -717,3 +717,128 @@ nav {
 #workspace #sessionsLabel {
   font-size: 16px;
 }
+#session.deck > :not(nav):not(#apps) {
+  display: none;
+}
+#session #apps {
+  flex: 1;
+  overflow: auto;
+  background: radial-gradient(ellipse at 50% 0%, #201e34, transparent 68%);
+}
+.appView {
+  width: min(100%, 810px);
+  margin: auto;
+  padding: clamp(18px, 4vw, 34px) clamp(16px, 4vw, 32px)
+    calc(24px + env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+}
+.appView h2 {
+  font-size: 24px;
+  letter-spacing: -0.7px;
+  margin: 4px 0 20px;
+}
+.appGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 46%), 1fr));
+  gap: 12px;
+}
+#session .appGrid button {
+  align-items: flex-start;
+  flex-direction: column;
+  background: linear-gradient(140deg, #252639, #1b1d2b);
+  height: 138px;
+  padding: 16px;
+  gap: 3px;
+  white-space: normal;
+  text-align: left;
+}
+#session .appGrid svg {
+  width: 36px;
+  height: 36px;
+  padding: 7px;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: 11px;
+  margin-bottom: 9px;
+}
+.appView strong {
+  font-size: 17px;
+}
+.appView span,
+.appView p {
+  color: #b6b9cb;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.55;
+}
+.appView .bar {
+  padding: 0;
+  justify-content: space-between;
+}
+.appView .bar h2 {
+  margin: 0;
+}
+.appView fieldset {
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.appView p:empty {
+  margin: 0 0 16px;
+}
+.appCard,
+#session .appView fieldset button {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 9px;
+  border-radius: 12px;
+  background: #202232;
+  border: 1px solid #36384b;
+  padding: 16px;
+  height: auto;
+  white-space: normal;
+}
+#session .appView fieldset button:first-of-type {
+  background: #bda4fa;
+  color: #1c162a;
+  justify-content: center;
+}
+.appCard meter {
+  width: 100%;
+  height: 15px;
+}
+.appView textarea,
+.appView select,
+.appView pre {
+  width: 100%;
+  min-width: 0;
+  background: #141522;
+  color: #eeeaff;
+  font: 16px monospace;
+  margin: 0;
+  padding: 14px;
+  border-radius: 10px;
+  white-space: pre-wrap;
+}
+.appView textarea {
+  min-height: 32dvh;
+  resize: vertical;
+}
+.appView pre:empty {
+  display: none;
+}
+@media (max-width: 480px) {
+  #session .brand svg {
+    display: none;
+  }
+  .brand strong {
+    font-size: 15px;
+  }
+  #session nav button {
+    padding: 0 6px;
+  }
+}

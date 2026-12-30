@@ -135,13 +135,14 @@
       <button id="reset">Forget local profile</button>
     </dialog>
     <div id="session" hidden>
-      <nav aria-label="Codex workspace">
+      <nav aria-label="Desktop apps">
         <div class="brand">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M4 5l7 7-7 7M12 19h9" />
           </svg>
-          <div><strong>Codex</strong><span id="who"></span></div>
+          <div><strong id="appTitle">Pollux</strong><span id="who"></span></div>
         </div>
+        <button id="home">Apps</button>
         <button id="mode">Terminal</button>
         <button
           id="expand"
@@ -155,6 +156,7 @@
         </button>
         <button id="detach">Detach</button>
       </nav>
+      <div id="apps" hidden></div>
       <div id="workspace">
         <div id="threads">
           <div class="bar">
@@ -244,10 +246,7 @@
           </svg>
         </button>
       </div>
-      <div id="launchNotice" role="status" hidden>
-        tmux prompt unavailable. Press Esc and run codex or codex resume in a
-        shell.
-      </div>
+      <div id="launchNotice" role="status" hidden></div>
       <div id="terminal"></div>
       <div id="composer">
         <div

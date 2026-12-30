@@ -9,6 +9,7 @@ import {
   prepareSave,
   prepareOpen,
 } from "./vault.js";
+import { createLauncher } from "./launcher.js";
 import { createChat } from "./chat.js";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -47,7 +48,16 @@ const hosted =
   new URL(".", location.href).pathname !== "/";
 $("#bridgeField").hidden = !hosted;
 bridge.required = hosted;
-let chat, credential, saved, idle, worker, term, fit, request, operation;
+let launcher,
+  chat,
+  credential,
+  saved,
+  idle,
+  worker,
+  term,
+  fit,
+  request,
+  operation;
 
 function resetIdle() {
   clearTimeout(idle);
@@ -120,14 +130,16 @@ async function sign(value, signal) {
 }
 
 function cleanup() {
+  launcher?.dispose();
+  launcher = null;
   chat?.dispose();
   chat = null;
-  session.classList.remove("chat");
+  session.classList.remove("chat", "deck");
   draft.value = "";
   updateDraft();
   session.classList.remove("focus");
   $("#expand").setAttribute("aria-pressed", "false");
-  cancelLaunch();
+  $("#launchNotice").hidden = true;
   operation?.abort();
   operation = null;
   worker?.terminate();
@@ -193,6 +205,12 @@ async function dispatch(event, value, source = state.epoch) {
   if (message) status(message);
   try {
     switch (name) {
+      case "runTool":
+        worker.postMessage({ kind: "tool", value });
+        return;
+      case "showResult":
+        launcher?.receive(value);
+        return;
       case "transmit":
         worker.postMessage({ kind: "request", value });
         return;
@@ -200,7 +218,7 @@ async function dispatch(event, value, source = state.epoch) {
         chat?.receive(value);
         return;
       case "write":
-        cancelLaunch();
+        $("#launchNotice").hidden = true;
         worker.postMessage({ kind: "input", value });
         return;
       case "display":
@@ -210,7 +228,7 @@ async function dispatch(event, value, source = state.epoch) {
         session.style.height =
           (window.visualViewport?.height || innerHeight) + "px";
         session.classList.toggle("short", session.clientHeight < 530);
-        if (session.classList.contains("chat")) return;
+        if (session.matches(".chat,.deck")) return;
         fit.fit();
         worker.postMessage({
           kind: "resize",
@@ -237,7 +255,12 @@ async function dispatch(event, value, source = state.epoch) {
       case "restoreLegacy":
       case "restore":
         credential = value.credential;
-        for (const old of [auth.legacyLine, auth.stdioLine, auth.socketLine])
+        for (const old of [
+          auth.legacyLine,
+          auth.stdioLine,
+          auth.socketLine,
+          auth.preAppsLine,
+        ])
           if (credential.key.startsWith(old))
             credential.key = auth.keyLine + credential.key.slice(old.length);
         bridge.value = value.bridge || "";
@@ -328,9 +351,17 @@ async function dispatch(event, value, source = state.epoch) {
         render();
         term.open($("#terminal"));
         done("resize");
-        chat = createChat((value) => done("request", value));
-        switchMode(true);
-        chat.start();
+        launcher = createLauncher(
+          (value) => done("tool", value),
+          (id) => {
+            if (id === "codex" && !chat) {
+              chat = createChat((value) => done("request", value));
+              chat.start();
+            }
+            done("resize");
+            if (id === "shell") term.focus();
+          },
+        );
         return;
       case "disconnect":
         cleanup();
@@ -355,13 +386,6 @@ async function dispatch(event, value, source = state.epoch) {
   }
 }
 
-function switchMode(gui) {
-  session.classList.toggle("chat", gui);
-  $("#mode").textContent = gui ? "Terminal" : "Chat";
-  dispatch("resize");
-  if (!gui) term.focus();
-}
-$("#mode").onclick = () => switchMode(!session.classList.contains("chat"));
 $("#help").onclick = () => guide.showModal();
 $("#close").onclick = () => guide.close();
 $("#reset").onclick = () => {
@@ -390,36 +414,24 @@ function updateDraft() {
   insert.disabled = !draft.value.trim();
 }
 draft.oninput = updateDraft;
-let launchWatch, launchTimer;
-function cancelLaunch() {
-  launchWatch?.dispose();
-  launchWatch = null;
-  clearTimeout(launchTimer);
-  $("#launchNotice").hidden = true;
-}
-function openCodex(action) {
-  if (!can("terminal") || launchWatch) return;
-  const epoch = state.epoch;
-  dispatch("input", config.workspace.commandPrompt, epoch);
-  // tmux creates its prompt asynchronously. Sending the command in the
-  // same PTY write can lose it. Cancel on any intervening terminal input.
-  launchWatch = term.onWriteParsed(() => {
-    const buf = term.buffer.active;
-    const line = buf.getLine(buf.baseY + term.rows - 1);
-    if (line?.translateToString(true).trimEnd() !== ":") return;
-    cancelLaunch();
-    dispatch("input", config.workspace[action], epoch);
-  });
-  launchTimer = setTimeout(() => {
-    cancelLaunch();
-    $("#launchNotice").hidden = false;
-  }, 5000);
-}
 for (const action of ["launch", "resume", "windows", "previous"]) {
-  $("#" + action).onclick = () => {
-    if (action === "launch" || action === "resume") openCodex(action);
-    else dispatch("input", config.workspace[action]);
-    term?.focus();
+  $("#" + action).onclick = async () => {
+    if (action === "launch" || action === "resume") {
+      const notice = $("#launchNotice"),
+        current = launcher;
+      notice.hidden = true;
+      try {
+        await current.invoke(
+          action === "launch" ? "tmux.codex" : "tmux.resume",
+        );
+      } catch (e) {
+        if (launcher === current) {
+          notice.textContent = e.message;
+          notice.hidden = false;
+        }
+      }
+    } else dispatch("input", config.workspace[action]);
+    if (!session.matches(".deck,.chat")) term?.focus();
   };
 }
 for (const command of config.workspace.shortcuts) {

@@ -20,6 +20,21 @@ try {
   run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", dir + "/host");
   const pin = run("ssh-keygen", "-lf", dir + "/host.pub").split(" ")[1];
   const tmux = run("which", "tmux").trim();
+  run("go", "build", "-o", dir + "/helper", "./apps");
+  for (const [name, script] of Object.entries({
+    "pollux-apps": 'export HOME="' + dir + '"\nexec "' + dir + '/helper"',
+    "nvidia-smi": "echo '0, <img src=x>, 21, 256, 4096, 42'",
+    tailscale: `echo '{"BackendState":"Running","Self":{"HostName":"desktop"},"Peer":{"key":{"HostName":"phone","Online":true}}}'`,
+  }))
+    writeFileSync(dir + "/" + name, "#!/bin/sh\n" + script + "\n", {
+      mode: 0o700,
+    });
+  if (process.env.POLLUX_TEST_PYTHON)
+    writeFileSync(
+      dir + "/python3",
+      '#!/bin/sh\nexec "' + process.env.POLLUX_TEST_PYTHON + '" "$@"\n',
+      { mode: 0o700 },
+    );
   // Use a local CLI fixture so the test needs no account or API calls.
   writeFileSync(
     dir + "/codex",
@@ -158,13 +173,44 @@ LogLevel VERBOSE
   assert.equal(await page.inputValue("#pin"), pin);
   assert.equal(await page.inputValue("#user"), userInfo().username);
   assert.equal(await connect(), "");
-  await page.waitForSelector(".thread");
   const shot = async (name) => {
     if (process.env.RELAY_SHOTS)
       await page.screenshot({
         path: process.env.RELAY_SHOTS + "/" + name + ".png",
       });
   };
+  await page.waitForSelector("#app-shell");
+  await shot("launcher");
+  if (process.env.POLLUX_TEST_PYTHON) {
+    await page.click("#app-jupyter");
+    await page.selectOption("#apps select", "python3");
+    await page.fill("#apps textarea", "6*7");
+    await page.click("#apps fieldset button");
+    await page.getByText("42", { exact: true }).waitFor({ timeout: 26000 });
+    await shot("jupyter");
+    await page.click("#home");
+  }
+  await page.click("#app-gpu");
+  await page.waitForSelector("#apps meter");
+  assert.equal(await page.locator("#apps img").count(), 0);
+  assert.match(await page.innerText("#apps"), /<img src=x>/);
+  await page.click("#home");
+  await page.click("#app-tailscale");
+  await page.getByText("phone", { exact: true }).waitFor();
+  await page.click("#home");
+  await page.click("#app-notes");
+  await page.fill("#apps textarea", "<b>hello</b>");
+  await page.click("#apps fieldset button");
+  await page.getByText("Saved on host", { exact: true }).waitFor();
+  await page.click("#home");
+  await page.click("#app-tmux");
+  await page.waitForSelector("#apps fieldset button:nth-child(2)");
+  await shot("windows");
+  await page.click("#apps fieldset button:nth-child(2)");
+  await page.waitForSelector("#terminal");
+  await page.click("#home");
+  await page.click("#app-codex");
+  await page.waitForSelector(".thread");
   await shot("sessions");
   await page.fill("#search", "SSH");
   assert.equal(await page.locator(".thread").count(), 1);
@@ -199,6 +245,7 @@ LogLevel VERBOSE
   await page.reload();
   await page.click("#unlock");
   assert.equal(await connect(), "");
+  await page.click("#app-codex");
   await page.click(".thread.running");
   await page.click("#interrupt");
   await page.waitForSelector("#interrupt", { state: "hidden" });
@@ -289,6 +336,11 @@ exec /bin/sh "$@"
 
   await page.click("#detach");
   await connect();
+  await page.click("#app-notes");
+  await page.waitForSelector("#apps textarea");
+  assert.equal(await page.inputValue("#apps textarea"), "<b>hello</b>");
+  await page.click("#home");
+  await page.click("#app-codex");
   await page.waitForSelector(".thread");
   assert.equal(await page.innerText("#timeline"), "");
   await page.click("#mode");

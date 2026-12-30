@@ -38,6 +38,7 @@ bash "$setup"
 [[ $(cat "$HOME/.local/share/pollux/connection") == $'desktop.example.org\nvbprojects.github.io\n2222' ]]
 bash "$setup" --local --ssh-port 22
 cd "$HOME"
+echo '{"action":"notes.read"}' | "$HOME/.local/bin/pollux-apps" | grep -F '"revision"'
 "$HOME/.local/bin/pollux" &
 pid=$!
 for n in {1..50}; do

@@ -2,5 +2,6 @@
 package main
 
 const sessionCommand = "tmux new-session -A -s relay"
+const appsCommand = "relay-apps"
 const rpcCommand = "relay-codex"
 const termType = "xterm-256color"

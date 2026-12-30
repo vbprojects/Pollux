@@ -1,0 +1,330 @@
+// App definitions and actions ship with the PWA. Remote values are data only.
+const apps = [
+  {
+    id: "codex",
+    label: "Codex",
+    detail: "Sessions & chat",
+    path: "M3 4h18v13H9l-5 4V4M8 9h8M8 13h5",
+    color: "#beabff",
+  },
+  {
+    id: "shell",
+    label: "Shell",
+    detail: "Live terminal",
+    path: "M4 6l6 6-6 6m9 0h7",
+    color: "#72ddbe",
+  },
+  {
+    id: "tmux",
+    label: "tmux",
+    detail: "Windows & panes",
+    path: "M3 4h18v16H3zM11 4v16m0-8h10",
+    color: "#97baff",
+    render: windows,
+    action: "tmux.list",
+  },
+  {
+    id: "notes",
+    label: "Notes",
+    detail: "Host scratchpad",
+    path: "M5 3h14v12l-6 6H5zM13 21v-6h6M9 8h6m-6 4h3",
+    color: "#ffd48a",
+    render: notes,
+    action: "notes.read",
+  },
+  {
+    id: "gpu",
+    label: "NVIDIA",
+    detail: "GPU activity",
+    path: "M5 5h14v14H5zM9 9h6v6H9zM9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3m14-6h3m-3 6h3",
+    color: "#b2da83",
+    render: gpu,
+    action: "gpu",
+  },
+  {
+    id: "tailscale",
+    label: "Tailscale",
+    detail: "Network & peers",
+    path: "M12 8v4M6 16l6-4 6 4M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0m14 0a3 3 0 1 0 6 0 3 3 0 1 0-6 0",
+    color: "#7ad2ef",
+    render: network,
+    action: "tailscale",
+  },
+  {
+    id: "jupyter",
+    label: "Jupyter",
+    detail: "Run a cell",
+    path: "M3 10q9-10 18 0M3 14q9 10 18 0M7 3h.1M17 21h.1",
+    color: "#ffa07a",
+    render: kernels,
+    action: "kernel.list",
+  },
+];
+const $ = (s) => document.querySelector(s);
+function el(tag, text, cls) {
+  const n = document.createElement(tag);
+  if (text != null) n.textContent = text;
+  if (cls) n.className = cls;
+  return n;
+}
+function button(text, fn) {
+  const n = el("button", text);
+  n.onclick = fn;
+  return n;
+}
+function card(parent, title, detail) {
+  const box = el("div", null, "appCard");
+  box.append(el("strong", title), el("span", detail));
+  parent.append(box);
+}
+function editor(label) {
+  const field = el("textarea");
+  field.setAttribute("aria-label", label);
+  field.spellcheck = false;
+  field.autocomplete = "off";
+  field.autocapitalize = "off";
+  return field;
+}
+
+function windows({ body, act, open }, items) {
+  const choose = (action, target) =>
+    act(action, { target }, () => open("shell"));
+  body.append(button("＋ New window", () => choose("tmux.new")));
+  for (const item of items) {
+    const row = button(item.Name, () => choose("tmux.select", item.ID));
+    row.append(
+      el(
+        "span",
+        (item.Active ? "Active · " : "") +
+          item.Panes +
+          (item.Panes === "1" ? " pane" : " panes"),
+      ),
+    );
+    body.append(row);
+  }
+}
+function gpu({ body }, items) {
+  if (!items?.length) body.append("No GPUs found.");
+  for (const [index, name, load, used, total, temp] of items ?? []) {
+    card(
+      body,
+      index + " · " + name,
+      load + "% load  ·  " + temp + " °C  ·  " + used + " / " + total + " MiB",
+    );
+    const meter = el("meter");
+    meter.max = 100;
+    meter.value = Number(load) || 0;
+    meter.setAttribute("aria-label", "GPU utilization");
+    body.lastChild.append(meter);
+  }
+}
+function network({ body }, status) {
+  card(
+    body,
+    status.Self.HostName + " · " + status.BackendState,
+    (status.Self.TailscaleIPs ?? []).join(" · "),
+  );
+  const peers = Object.values(status.Peer ?? {});
+  body.append(el("h3", "Peers (" + peers.length + ")"));
+  for (const peer of peers.sort(
+    (a, b) => Number(b.Online) - Number(a.Online),
+  )) {
+    card(
+      body,
+      peer.HostName,
+      (peer.Online ? "Online" : "Offline") +
+        " · " +
+        (peer.TailscaleIPs ?? []).join(" · "),
+    );
+  }
+}
+function notes({ body, act, dirty }, data) {
+  const field = editor("Notes");
+  field.value = data.text;
+  field.oninput = () => dirty(true);
+  body.append(
+    el(
+      "p",
+      "Saved as plain text on this host. Unsaved edits are lost on disconnect.",
+    ),
+    field,
+    button("Save on host", () =>
+      act(
+        "notes.save",
+        { text: field.value, revision: data.revision },
+        (saved) => {
+          data.revision = saved.revision;
+          dirty(false);
+          return "Saved on host";
+        },
+      ),
+    ),
+  );
+}
+function kernels({ body, act, dirty }, names) {
+  if (!names.length) {
+    body.append("No kernels installed.");
+    return;
+  }
+  const field = editor("Code"),
+    select = el("select"),
+    output = el("pre");
+  select.setAttribute("aria-label", "Kernel");
+  for (const name of names) select.append(el("option", name));
+  field.oninput = () => dirty(!!field.value);
+  body.append(
+    el(
+      "p",
+      "Run trusted code only. Each run starts a fresh kernel with your SSH account’s permissions.",
+    ),
+    select,
+    field,
+    button("Run cell", () => {
+      if (!field.value.trim()) return;
+      output.textContent = "";
+      act(
+        "kernel.run",
+        { target: select.value, text: field.value },
+        (result) => {
+          output.textContent = result || "No text output";
+        },
+      );
+    }),
+    output,
+  );
+}
+
+export function createLauncher(send, activate) {
+  const root = $("#apps"),
+    session = $("#session"),
+    pending = new Map(),
+    views = new Map();
+  let seq = 0,
+    current,
+    disposed = false;
+  function invoke(action, args = {}) {
+    return new Promise((resolve, reject) => {
+      const id = ++seq;
+      const timer = setTimeout(() => {
+        pending.delete(id);
+        reject(Error("Timed out. Verify host state before retrying."));
+      }, 38000);
+      pending.set(id, { resolve, reject, timer });
+      send(JSON.stringify({ id, action, ...args }));
+    });
+  }
+  function receive(value) {
+    const { ID, Body, Error: problem } = JSON.parse(value),
+      job = pending.get(ID);
+    if (!job) return;
+    clearTimeout(job.timer);
+    pending.delete(ID);
+    if (problem) {
+      job.reject(Error(problem));
+      return;
+    }
+    const data = JSON.parse(Body);
+    if (data?.error) job.reject(Error(data.error));
+    else job.resolve(data);
+  }
+  function panel({ id, label, render, action }) {
+    const view = el("div", null, "appView"),
+      bar = el("div", null, "bar"),
+      status = el("p"),
+      body = el("fieldset");
+    let edited = false;
+    status.setAttribute("role", "status");
+    const refresh = button("Refresh", load);
+    bar.append(el("h2", label), refresh);
+    view.append(bar, status, body);
+    function dirty(flag) {
+      edited = flag;
+      status.textContent = flag ? "Unsaved" : "";
+    }
+    async function act(action, args, complete) {
+      if (body.disabled) return;
+      body.disabled = refresh.disabled = true;
+      status.textContent = "Working…";
+      try {
+        const data = await invoke(action, args);
+        if (disposed) return;
+        status.textContent = complete(data) || "";
+      } catch (e) {
+        status.textContent = e.message;
+      } finally {
+        body.disabled = refresh.disabled = false;
+      }
+    }
+    const api = {
+      body,
+      act,
+      dirty,
+      open: (next) => {
+        if (current === id) open(next);
+      },
+    };
+    function load() {
+      if (edited && !confirm("Discard your edits and reload?")) return;
+      act(action, {}, (data) => {
+        body.replaceChildren();
+        edited = false;
+        render(api, data);
+      });
+    }
+    load();
+    return view;
+  }
+  const home = el("div", null, "appView"),
+    grid = el("div", null, "appGrid");
+  home.append(el("h2", "Desktop apps"), grid);
+  for (const { id, label, detail, path, color } of apps) {
+    const tile = button(null, () => open(id));
+    tile.id = "app-" + id;
+    const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg"),
+      stroke = document.createElementNS(icon.namespaceURI, "path");
+    icon.setAttribute("viewBox", "0 0 24 24");
+    icon.setAttribute("aria-hidden", "true");
+    stroke.setAttribute("d", path);
+    icon.append(stroke);
+    icon.style.color = color;
+    tile.append(icon, el("strong", label), el("span", detail));
+    grid.append(tile);
+  }
+  function open(id) {
+    if (disposed) return;
+    current = id;
+    const app = apps.find((a) => a.id === id);
+    const deck = id !== "shell" && id !== "codex";
+    session.classList.toggle("deck", deck);
+    session.classList.toggle("chat", id === "codex");
+    $("#appTitle").textContent = app?.label ?? "Pollux";
+    $("#home").hidden = !id;
+    $("#mode").hidden = deck;
+    $("#expand").hidden = id !== "shell";
+    $("#mode").textContent = id === "shell" ? "Chat" : "Terminal";
+    root.hidden = !deck;
+    if (app?.render && !views.has(id)) views.set(id, panel(app));
+    root.replaceChildren(views.get(id) ?? home);
+    root.scrollTop = 0;
+    activate(id);
+  }
+  $("#home").onclick = () => open(null);
+  $("#mode").onclick = () => open(current === "shell" ? "codex" : "shell");
+  open(null);
+  return {
+    invoke,
+    receive,
+    dispose() {
+      disposed = true;
+      for (const job of pending.values()) {
+        clearTimeout(job.timer);
+        job.reject(Error("Disconnected"));
+      }
+      pending.clear();
+      views.clear();
+      root.replaceChildren();
+      root.hidden = true;
+      $("#home").onclick = $("#mode").onclick = null;
+    },
+  };
+}

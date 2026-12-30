@@ -60,11 +60,16 @@ jobs:
             brew list --versions "$dep" || brew install "$dep"
           done
       - run: bash .github/install-lean.sh
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
       - name: Compile, test and package native host
         run: |
+          go test ./apps
+          go build -trimpath -ldflags="-s -w" -o lean-http/pollux-apps ./apps
           ./lean-http/build.sh
           mkdir -p pollux/lean-http
-          cp lean-http/relay-http pollux/lean-http/
+          cp lean-http/{relay-http,pollux-apps} pollux/lean-http/
           cp -r public policy.json THIRD_PARTY.txt lean-http/README.md setup.sh pollux/
           cp "$(lean --print-prefix)"/{LICENSE,LICENSES} pollux/lean-http/
           tar czf "$PACKAGE.tar.gz" pollux
