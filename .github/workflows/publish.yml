@@ -82,7 +82,7 @@ jobs:
           go-version-file: go.mod
       - name: Compile, test and package native host
         run: |
-          go test ./apps
+          go test ./apps ./internal/funnel
           go build -trimpath -ldflags="-s -w" -o lean-http/pollux-apps ./apps
           ./lean-http/build.sh
           mkdir -p pollux/lean-http
@@ -133,6 +133,8 @@ jobs:
           npm ci --ignore-scripts
           if ($LASTEXITCODE -ne 0) { throw 'Browser test dependencies failed' }
           node windows/test-native.mjs
+          if ($LASTEXITCODE -ne 0) { throw 'Native test failed' }
+          node windows/test-funnel.mjs
       - uses: actions/upload-artifact@v6
         with:
           name: pollux-windows-x86_64

@@ -7,10 +7,35 @@ param(
     [ValidatePattern('^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$')]
     [string]$PrivateHost,
     [switch]$Local, [switch]$NoQR, [switch]$QrFileOnly,
-    [switch]$Pages
+    [switch]$Funnel, [switch]$EnableFunnelStartup, [switch]$DisableFunnelStartup,
+    [switch]$AtSignIn, [switch]$Pages
 )
 $ErrorActionPreference = 'Stop'
 if ($SshPort -eq 8791) { throw 'Port 8791 is reserved for the bridge.' }
+if ($EnableFunnelStartup -or $DisableFunnelStartup -or $AtSignIn) {
+    $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Pollux Funnel.lnk'
+}
+if ($EnableFunnelStartup -or $DisableFunnelStartup) {
+    if ($PSBoundParameters.Count -ne 1) { throw 'Set the startup option separately.' }
+    if ($DisableFunnelStartup) {
+        if (Test-Path -LiteralPath $startup) { Remove-Item -LiteralPath $startup }
+        Write-Host 'Funnel startup disabled. Stop any manually started instance with Ctrl+C.'
+        return
+    }
+    $shell = New-Object -ComObject WScript.Shell
+    $link = $shell.CreateShortcut($startup)
+    $link.TargetPath = (Get-Process -Id $PID).Path
+    $link.Arguments = '-NoProfile -File "' + $PSCommandPath + '" -Funnel -AtSignIn'
+    $link.WorkingDirectory = $PSScriptRoot
+    $link.Save()
+    Write-Host 'Public Funnel startup enabled for this Windows user at sign-in. Use -DisableFunnelStartup to undo.'
+    return
+}
+if ($AtSignIn -and !$Funnel) { throw '-AtSignIn requires -Funnel.' }
+if ($Funnel -and ($Local -or $PrivateHost -or $Install -or $Pair -or $Pages)) {
+    throw 'Use -Funnel separately. It requires the detected Tailscale hostname and the built-in PWA.'
+}
+
 function Get-PolluxTailscaleHost {
     $cli = Get-Command tailscale.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     $exe = if ($cli) { $cli.Source } else { "$env:ProgramFiles\Tailscale\tailscale.exe" }
@@ -31,6 +56,7 @@ function Get-PolluxTailscaleHost {
         if ($status.BackendState -ne 'Running') { return }
         $dns = ([string]$status.Self.DNSName).TrimEnd('.').ToLowerInvariant()
         if ($dns.Length -le 253 -and $dns -cmatch '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net$') {
+            $script:TailscaleExe = $exe
             return $dns
         }
         Write-Warning 'Tailscale has no valid ts.net hostname.'
@@ -42,10 +68,24 @@ function Get-PolluxTailscaleHost {
 if ($Local -and ($PrivateHost -or $Pages)) { throw '-Local cannot be combined with -PrivateHost or -Pages.' }
 if (!$Install -and !$PrivateHost -and !$Local) {
     $detected = Get-PolluxTailscaleHost
+    if ($AtSignIn) {
+        for ($attempt = 0; !$detected -and $attempt -lt 20; $attempt++) {
+            if (!(Test-Path -LiteralPath $startup)) { return }
+            Start-Sleep -Seconds 3
+            $detected = Get-PolluxTailscaleHost
+        }
+    }
+    if ($Funnel) {
+        if (!$detected) { throw 'Funnel requires an active Tailscale DNS name. Nothing was exposed.' }
+        $config = & $script:TailscaleExe serve status --json
+        if ($LASTEXITCODE -ne 0 -or (($config -join '') -replace '\s','') -notin @('null','{}')) {
+            throw 'Unable to confirm an empty Tailscale Serve configuration. Review tailscale serve status before using Funnel. No configuration was replaced.'
+        }
+    }
     if ($detected) {
         $PrivateHost = $detected
         Write-Host "Detected Tailscale hostname: $PrivateHost"
-        Write-Host 'If HTTPS is not set up, run in another console: tailscale serve --bg http://127.0.0.1:8791'
+        if (!$Funnel) { Write-Host 'If HTTPS is not set up, run in another console: tailscale serve --bg http://127.0.0.1:8791' }
     } else {
         Write-Host 'No active Tailscale hostname detected. Use -PrivateHost for remote access.'
     }
@@ -120,11 +160,19 @@ if ($CodexExe) {
 }
 $daemon = $null
 $bridge = $null
+$gate = $null
 try {
     $daemon = [System.Diagnostics.Process]::Start($server)
     if ($daemon.WaitForExit(800)) { throw 'SSH host exited. Run setup or check the port.' }
     $bridge = [System.Diagnostics.Process]::Start((New-PolluxStartInfo "$PSScriptRoot\pollux.exe"))
     if ($bridge.WaitForExit(500)) { throw 'Bridge could not start. Check port 8791.' }
+    if ($Funnel) {
+        $guard = New-PolluxStartInfo $helper
+        $guard.Arguments = 'funnel "' + $script:TailscaleExe + '"'
+        $guard.RedirectStandardInput = $true
+        $gate = [System.Diagnostics.Process]::Start($guard)
+        if ($gate.WaitForExit(800)) { throw 'Funnel failed to start. Check Tailscale access and permissions.' }
+    }
     if ($Pages) { Write-Host 'Open https://vbprojects.github.io/Pollux/' }
     elseif ($PrivateHost) { Write-Host "Open https://$PrivateHost/" }
     else { Write-Host 'Open http://localhost:8791/ on this computer only.' }
@@ -133,11 +181,17 @@ try {
         catch { Write-Warning "Pairing QR unavailable. $($_.Exception.Message)" }
     }
     while (!$bridge.WaitForExit(500)) {
+        if ($AtSignIn -and !(Test-Path -LiteralPath $startup)) { return }
+        if ($gate -and $gate.HasExited) { throw 'Funnel stopped. Shutting down Pollux.' }
         if ($daemon.HasExited) { throw 'Windows SSH host exited.' }
     }
     if ($bridge.ExitCode -ne 0) { throw 'Bridge exited unexpectedly.' }
 } finally {
-    foreach ($proc in @($bridge, $daemon)) {
+    if ($gate -and !$gate.HasExited) {
+        $gate.StandardInput.Close()
+        [void]$gate.WaitForExit(1500)
+    }
+    foreach ($proc in @($gate, $bridge, $daemon)) {
         if ($proc) {
             if (!$proc.HasExited) { $proc.Kill() }
             $proc.Dispose()

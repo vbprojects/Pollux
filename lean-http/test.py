@@ -111,6 +111,7 @@ class Pages(Bridge):
 class Server(Bridge):
     def test_upgrade_denials(self):
         for before, after in [(b"Origin: http://localhost:8791\r\n",b""),
+                (b"Origin:", b"Tailscale-Funnel-Request: ?1\r\nOrigin:"),
                 (b"Origin:", b"Origin: http://localhost:8791\r\nOrigin:"),
                 (b"http://localhost", b"http://other"), (b"/ssh ",b"/ssh?x "),
                 (b"Version: 13",b"Version: 12"), (b"GET ",b"HEAD "),

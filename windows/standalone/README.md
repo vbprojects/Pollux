@@ -17,6 +17,20 @@ The standalone launcher checks the local Tailscale client for its active `.ts.ne
 
 Without an active name, Pollux uses http://localhost:8791/ on the desktop. Use `.\Pollux.ps1 -Local` to force this mode or `-PrivateHost desktop.example.ts.net` to select a hostname. Each site has separate WebAuthn credentials and storage. Add `-NoQR` to skip the startup image or `-QrFileOnly` to print its temporary PNG path without opening a viewer.
 
+## Optional public access on standalone Windows
+
+Use this mode only if you need access from devices outside your tailnet. It makes a login page reachable from the public internet. Run as your regular user in a private, stable installation folder. Install an up-to-date Tailscale client, sign in, and make sure your tailnet permits Funnel.
+
+1. Check `tailscale serve status` and `tailscale funnel status`. Pollux requires an empty Serve configuration. Resolve any existing routes yourself before continuing. Never point Funnel directly at port 8791.
+2. Run `.\Pollux.ps1 -Funnel` for one session. Follow any Tailscale approval instructions. Wait for Tailscale to confirm the public HTTPS URL. Ctrl+C stops the session.
+3. Open the desktop's own HTTPS URL, enter the 16-character code from its console, and pair or unlock as usual. The QR only contains public details. The access code is separate from the Titan key and the encrypted profile. Restarting Pollux changes the code and invalidates all access cookies. Reload the home page to enter the new code. The GitHub Pages client cannot be used in this mode.
+4. To start automatically at Windows sign-in, run `.\Pollux.ps1 -EnableFunnelStartup` once. This adds a shortcut for the current user. It launches the console at sign-in and waits for Tailscale. It does not run before sign-in or change execution policy. Disable before moving the installation.
+5. Run `.\Pollux.ps1 -DisableFunnelStartup` to remove the shortcut and stop a sign-in instance, including its desktop sessions. Stop a manually launched instance separately with Ctrl+C. Check `tailscale funnel status` afterward. Plain `.\Pollux.ps1` does not start Funnel.
+
+Funnel runs in the foreground against a dedicated loopback gate. The gate requires a secure, HTTP-only, same-site session cookie before forwarding to the Lean bridge. It relies on current Tailscale's HTTPS proxy to set the client IP. Per IP, five denied access attempts, more than 12 tunnel requests, or more than 120 requests in a one-minute window trigger a ten-minute ban. Shared networks can share a limit. Existing sessions are not disconnected by the ban. Limits are in memory and reset on restart.
+
+Console alerts report bans and access events. The private local log at `%LOCALAPPDATA%\Pollux\Windows\funnel.log` records UTC times, IP addresses and gate events with one rotated backup at 1 MiB. Tunnel requests include fingerprint discovery and do not imply a successful SSH login. Codes, cookies and terminal contents are excluded. Protect the console from view. The Go gate and Tailscale are outside the Lean proof boundary.
+
 ## Pair a desktop
 
 * **QR code** — Standalone Windows opens the QR at startup. Run `.\Pollux.ps1 -Pair` to reopen it or `bash setup.sh --pair` on Ubuntu or macOS. To override the detected or saved private hostname, use `.\Pollux.ps1 -Pair -PrivateHost desktop.example.ts.net` or `bash setup.sh --pair --host desktop.example.ts.net`. A localhost code only works on the desktop. Choose **Pair with QR code** to scan or import the PNG. Review the hostname, username and ED25519 fingerprint. These are the only fields in the code. Only use a code from your trusted desktop.

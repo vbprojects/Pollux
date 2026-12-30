@@ -19,6 +19,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/sys/windows"
+	"relay/internal/funnel"
 	"relay/internal/winauth"
 )
 
@@ -72,6 +73,9 @@ func identity(dir string, install bool) (ssh.Signer, error) {
 }
 
 func serveHost(args []string) error {
+	if len(args) == 2 && args[0] == "funnel" {
+		return funnel.Run(args[1])
+	}
 	pairing := len(args) == 2 && args[0] == "qr"
 	if !pairing && (len(args) != 1 || (args[0] != "install" && args[0] != "serve")) {
 		return errors.New("expected install or serve")

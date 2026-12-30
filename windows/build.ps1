@@ -17,7 +17,7 @@ try {
     Invoke-Checked leanc -O2 -o "$out/pollux.exe" "$dir/Server.c" lean-http/handshake-win.c -lcrypt32
     Copy-Item public,policy.json,THIRD_PARTY.txt,setup.sh,windows/Pollux.ps1,windows/Native.ps1,windows/cygwin.sh,windows/session.sh,windows/README.md "$out/" -Recurse
     Copy-Item "$prefix/LICENSE","$prefix/LICENSES" "$out/lean-http/"
-    Invoke-Checked go test ./apps ./internal/winauth
+    Invoke-Checked go test ./apps ./internal/winauth ./internal/funnel
     Invoke-Checked go build -trimpath -ldflags '-s -w' -o "$out/pollux-apps.exe" ./apps
     $portable = "$dir/native/Pollux"
     New-Item -ItemType Directory -Path $portable -Force | Out-Null

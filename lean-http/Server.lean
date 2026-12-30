@@ -51,11 +51,11 @@ def hosts (fs : Fields) : List String :=
 
 def allowed (site : Site) (fs : Fields) : Bool :=
   (match hosts fs with | [h] => validHost site h | _ => false) &&
-  fs.all fun f => f.1 != "content-length" && f.1 != "transfer-encoding"
+  fs.all fun f => f.1 != "content-length" && f.1 != "transfer-encoding" && f.1 != "tailscale-funnel-request"
 
 theorem admittedHeaders (site : Site) (fs : Fields) (h : allowed site fs = true) :
     (∃ s, hosts fs = [s] ∧ validHost site s = true) ∧
-    ∀ f ∈ fs, f.1 ≠ "content-length" ∧ f.1 ≠ "transfer-encoding" := by
+    ∀ f ∈ fs, (f.1 ≠ "content-length" ∧ f.1 ≠ "transfer-encoding") ∧ f.1 ≠ "tailscale-funnel-request" := by
   unfold allowed at h
   obtain ⟨hh, hf⟩ := Bool.and_eq_true _ _ |>.mp h
   constructor
