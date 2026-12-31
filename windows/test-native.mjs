@@ -102,6 +102,33 @@ try {
         ? "Fresh Windows sign-in reused one discoverable Titan credential"
         : "Windows SSH security-key login passed",
     );
+    await page.click("#app-updates");
+    if (!i) {
+      // Stub GitHub metadata in the disposable extraction only. The candidate
+      // has no digest so staging must reject it before downloading anything.
+      const script = "./native/Pollux/Update.ps1";
+      const original = readFileSync(script);
+      try {
+        writeFileSync(
+          script,
+          original +
+            `
+function Get-Download($URL,$Path,$Limit) {
+    [IO.File]::WriteAllText($Path, '{"tag_name":"v999.0.0","draft":false,"prerelease":false,"assets":[]}')
+}
+`,
+        );
+        await page.getByText("Check for updates", { exact: true }).click();
+        await page.getByText("Stage update", { exact: true }).click();
+        await page.getByText(/Update failed/).waitFor();
+        console.log(
+          "SSH update check and rejection of unsigned candidate passed",
+        );
+      } finally {
+        writeFileSync(script, original);
+      }
+    }
+    await page.click("#home");
     await page.click("#app-tmux");
     await page.waitForSelector("#apps fieldset button:nth-child(2)");
     await page.click("#apps fieldset button:nth-child(2)");

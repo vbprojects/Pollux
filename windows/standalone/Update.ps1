@@ -125,7 +125,13 @@ function Find-PolluxUpdate([string]$Current, [switch]$Stage) {
         $release = [IO.File]::ReadAllText($metadata) | ConvertFrom-Json
         $tag = [string]$release.tag_name
         if ($release.draft -ne $false -or $release.prerelease -ne $false) { throw 'Expected a stable release.' }
-        if ((Read-Version $tag) -le (Read-Version $Current)) { Write-Host "Pollux $Current is current."; return }
+        $version = Read-Version $tag
+        if ($version -le (Read-Version $Current)) {
+            if ($env:POLLUX_UPDATE_REPORT -eq '1') { Write-Output "POLLUX-LATEST $Current" }
+            Write-Host "Pollux $Current is current."
+            return
+        }
+        if ($env:POLLUX_UPDATE_REPORT -eq '1') { Write-Output "POLLUX-LATEST $tag" }
         Write-Host "Pollux $tag is available."
         if (!$Stage) { return }
         $failed = Read-Marker 'failed'

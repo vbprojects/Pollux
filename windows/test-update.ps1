@@ -14,7 +14,6 @@ try {
 param([switch]$Local, [int]$SshPort)
 if (!$Local -or $SshPort -ne 2345) { throw 'Lost original arguments' }
 & $polluxReady
-& $polluxTick
 [IO.File]::ReadAllText("$PSScriptRoot/VERSION").Trim()
 '@
     [IO.File]::WriteAllText("$temp/Host.ps1",$hostScript)

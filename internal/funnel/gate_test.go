@@ -34,6 +34,23 @@ func request(g *gate, path, body, ip, origin, session string) *httptest.Response
 	return w
 }
 
+func TestLoginOrigin(t *testing.T) {
+	g := newGate(site, func(string, string) {})
+	const ip = "192.0.2.6"
+	page := request(g, "/", "", ip, "", "")
+	if page.Header().Get("Referrer-Policy") != "same-origin" {
+		t.Fatal("login form must retain its same-origin POST origin")
+	}
+	for _, origin := range []string{"null", "", "https://other.example"} {
+		if request(g, "/access", "code="+g.code, ip, origin, "").Code != 403 {
+			t.Fatal("accepted invalid origin", origin)
+		}
+	}
+	if request(g, "/access", "code="+g.code, ip, "https://"+site, "").Code != http.StatusSeeOther {
+		t.Fatal("rejected same-origin login")
+	}
+}
+
 func TestGate(t *testing.T) {
 	const ip = "192.0.2.5"
 	const origin = "https://" + site

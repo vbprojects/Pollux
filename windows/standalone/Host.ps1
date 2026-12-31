@@ -134,6 +134,7 @@ function New-PolluxStartInfo([string]$File) {
 }
 $server = New-PolluxStartInfo $helper
 $server.Arguments = 'serve'
+$server.EnvironmentVariables['POLLUX_UPDATE_ENGINE'] = (Get-Process -Id $PID).Path
 $server.WorkingDirectory = $env:USERPROFILE
 if ($CodexExe) {
     $path = (Get-Item -LiteralPath $CodexExe).FullName
@@ -164,7 +165,6 @@ try {
         catch { Write-Warning "Pairing QR unavailable. $($_.Exception.Message)" }
     }
     while (!$bridge.WaitForExit(500)) {
-        & $polluxTick
         if ($AtSignIn -and !(Test-Path -LiteralPath $startup)) { return }
         if ($gate -and $gate.HasExited) { throw 'Funnel stopped. Shutting down Pollux.' }
         if ($daemon.HasExited) { throw 'Windows SSH host exited.' }

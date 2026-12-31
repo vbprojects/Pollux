@@ -60,6 +60,15 @@ const registry = [
     action: "kernel.list",
   },
   {
+    id: "updates",
+    label: "Updates",
+    detail: "Windows host & PWA",
+    path: "M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5",
+    color: "#8acfff",
+    render: updates,
+    action: "update.status",
+  },
+  {
     id: "settings",
     label: "Settings",
     detail: "Trust & preferences",
@@ -91,6 +100,60 @@ function editor(label) {
   field.autocomplete = "off";
   field.autocapitalize = "off";
   return field;
+}
+
+function updates(api, data) {
+  const { body, act } = api;
+  const { Current, Latest, Pending, State } = data;
+  function request(action) {
+    act(action, {}, (next) => {
+      body.replaceChildren();
+      updates(api, next);
+    });
+  }
+  card(body, "Windows host & PWA", "Running " + Current);
+  if (Pending) {
+    card(
+      body,
+      Pending + " verified and staged",
+      "Restart Pollux on Windows, then reload this app.",
+    );
+    return;
+  }
+  if (State === "checking" || State === "staging") {
+    body.append(
+      el(
+        "p",
+        State === "checking"
+          ? "Checking GitHub Releases…"
+          : "Downloading and verifying the update…",
+      ),
+    );
+    const versionCard = body.firstChild;
+    setTimeout(() => {
+      if (body.isConnected && body.firstChild === versionCard)
+        request("update.status");
+    }, 2000);
+    return;
+  }
+  if (State === "failed") {
+    body.append(
+      el(
+        "p",
+        "Update failed. Your running version is unchanged. Retry or run Pollux.ps1 -UpdateNow on Windows for details.",
+      ),
+    );
+  } else if (Latest && Latest !== Current) {
+    card(
+      body,
+      Latest + " available",
+      "Download and verify the latest stable release now. It takes effect on the next host restart.",
+    );
+    body.append(button("Stage update", () => request("update.stage")));
+  } else if (Latest) {
+    body.append(el("p", "You're up to date."));
+  }
+  body.append(button("Check for updates", () => request("update.check")));
 }
 
 function windows({ body, act, open }, items) {
@@ -202,11 +265,13 @@ function kernels({ body, act, dirty }, names) {
 }
 
 export function createLauncher(send, activate, native = false) {
-  const apps = registry.map((app) =>
-    native && app.id === "tmux"
-      ? { ...app, label: "Terminals", detail: "PowerShell windows" }
-      : app,
-  );
+  const apps = registry
+    .filter((app) => native || app.id !== "updates")
+    .map((app) =>
+      native && app.id === "tmux"
+        ? { ...app, label: "Terminals", detail: "PowerShell windows" }
+        : app,
+    );
 
   const root = $("#apps"),
     session = $("#session"),
@@ -318,7 +383,7 @@ export function createLauncher(send, activate, native = false) {
     $("#expand").hidden = id !== "shell";
     $("#mode").textContent = id === "shell" ? "Chat" : "Terminal";
     root.hidden = !deck;
-    if (id === "tmux") views.delete(id);
+    if (id === "tmux" || id === "updates") views.delete(id);
     if (app?.render && !views.has(id)) views.set(id, panel(app));
     root.replaceChildren(views.get(id) ?? home);
     root.scrollTop = 0;

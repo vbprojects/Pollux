@@ -15,7 +15,9 @@ For phones, proxy a private HTTPS hostname with WebSocket support to 127.0.0.1:8
 
 Versions through v0.3.0 need one manual upgrade. Stop Pollux, extract the new native ZIP into a private folder, and keep launching its `Pollux.ps1`. If you moved the installation, recreate any sign-in shortcut with `-EnableFunnelStartup`. Use the same Windows account. The host identity, authorized keys, PIN and Codex configuration live outside the package.
 
-Automatic updates are enabled by default. The launcher checks the latest stable GitHub release on startup. While running, it checks daily and stages any newer version for the next restart. It never restarts a live session. Reload the desktop PWA after restarting the host. The launcher and verifier in the original installation remain the bootstrap for future versions.
+Automatic updates are enabled by default. The launcher checks the latest stable GitHub release on startup. While running, the host checks hourly and stages any newer version for the next restart. It never restarts a live session. Reload the desktop PWA after restarting the host. The launcher and verifier in the original installation remain the bootstrap for future versions.
+
+After SSH sign-in, open **Desktop apps → Updates** and select **Check for updates**. If a release is available, choose **Stage update**. The host keeps working after you disconnect. Reopen Updates to see the result. Manual checks and staging work even when automatic checks are disabled. A staged release waits for the next restart.
 
 - `.\Pollux.ps1 -CheckForUpdates` checks availability without installing.
 - `.\Pollux.ps1 -UpdateNow` downloads and verifies a newer release. Restart Pollux to activate it.

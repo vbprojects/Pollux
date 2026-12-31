@@ -168,6 +168,8 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+		// no-referrer can cause form POSTs to carry Origin: null.
+		w.Header().Set("Referrer-Policy", "same-origin")
 		page := login
 		if g.verifier != nil {
 			page = strings.NewReplacer("the current access code from the Windows console", "your fixed Funnel PIN", "Desktop access code", "Funnel PIN", `name="code"`, `name="code" inputmode="numeric"`).Replace(page)

@@ -207,6 +207,7 @@ func serveHost(args []string) error {
 	}
 	defer l.Close()
 	fmt.Println("Pollux Windows SSH listening on", l.Addr())
+	go updates.schedule()
 	slots := make(chan struct{}, 8)
 	for {
 		conn, err := l.Accept()
@@ -293,6 +294,9 @@ func serveChannel(next ssh.NewChannel, v *viewer) {
 			serveApp(ch, ch, func(r request) (any, error) {
 				if strings.HasPrefix(r.Action, "tmux.") {
 					return desk.action(v, r)
+				}
+				if strings.HasPrefix(r.Action, "update.") {
+					return updates.action(r.Action)
 				}
 				return handle(r)
 			})

@@ -116,24 +116,13 @@ if ($CheckForUpdates -or $UpdateNow -or ($auto -and !$pending)) {
 
 # Only commit a trial after its SSH server, bridge and optional gate started.
 $trial = $launch -and $pending -and (Read-Version $pending) -gt (Read-Version $installed)
-$bootState = @{ ready=$false; next=[DateTime]::UtcNow.AddDays(1) }
-$bootstrap = $PSCommandPath
+$bootState = @{ ready=$false }
 $polluxReady = {
     if ($trial) {
         Write-Marker 'active' $pending
         $bootState.ready = $true
         [IO.File]::Delete((Join-Path $cache 'pending'))
         Write-Host "Updated host and PWA to $pending."
-    }
-}
-$polluxTick = {
-    if ([DateTime]::UtcNow -lt $bootState.next) { return }
-    $bootState.next = [DateTime]::UtcNow.AddDays(1)
-    if (![IO.File]::Exists($disabled)) {
-        try {
-            $engine = (Get-Process -Id $PID).Path
-            Start-Process -FilePath $engine -ArgumentList ('-NoProfile -File "' + $bootstrap + '" -UpdateNow') -NoNewWindow
-        } catch { Write-Warning 'Background update check could not start.' }
     }
 }
 if ($trial) {
