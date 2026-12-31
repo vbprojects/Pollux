@@ -207,6 +207,7 @@ func serveHost(args []string) error {
 	}
 	defer l.Close()
 	fmt.Println("Pollux Windows SSH listening on", l.Addr())
+	updates.pin = savedPINHash()
 	go updates.schedule()
 	slots := make(chan struct{}, 8)
 	for {
@@ -296,7 +297,7 @@ func serveChannel(next ssh.NewChannel, v *viewer) {
 					return desk.action(v, r)
 				}
 				if strings.HasPrefix(r.Action, "update.") {
-					return updates.action(r.Action)
+					return updates.action(r)
 				}
 				return handle(r)
 			})

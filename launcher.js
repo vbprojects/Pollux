@@ -105,19 +105,46 @@ function editor(label) {
 function updates(api, data) {
   const { body, act } = api;
   const { Current, Latest, Pending, State } = data;
-  function request(action) {
-    act(action, {}, (next) => {
+  function request(action, args = {}) {
+    act(action, args, (next) => {
       body.replaceChildren();
       updates(api, next);
     });
   }
   card(body, "Windows host & PWA", "Running " + Current);
-  if (Pending) {
+  if (State === "restarting") {
+    api.restarting();
+    card(
+      body,
+      "Restart requested",
+      "Wait for Pollux to start, then reload and sign in again.",
+    );
+    return;
+  }
+  if (Pending && State !== "staging" && State !== "checking") {
     card(
       body,
       Pending + " verified and staged",
-      "Restart Pollux on Windows, then reload this app.",
+      data.CanRestart
+        ? "Save your work before restarting. All clients will disconnect."
+        : data.RestartBlocked ||
+            "Restart Pollux on Windows, then reload this app.",
     );
+    if (data.CanRestart) {
+      body.append(
+        button("Restart and apply", () => {
+          if (
+            confirm(
+              "Restart Pollux to apply " +
+                Pending +
+                "? All clients will disconnect and terminal sessions may end. Reload and sign in again after the restart.",
+            )
+          ) {
+            request("update.restart", { target: Pending });
+          }
+        }),
+      );
+    }
     return;
   }
   if (State === "checking" || State === "staging") {
@@ -279,6 +306,7 @@ export function createLauncher(send, activate, native = false) {
     views = new Map();
   let seq = 0,
     current,
+    restarting = false,
     disposed = false;
   function invoke(action, args = {}) {
     return new Promise((resolve, reject) => {
@@ -337,6 +365,9 @@ export function createLauncher(send, activate, native = false) {
       body,
       act,
       dirty,
+      restarting: () => {
+        restarting = true;
+      },
       open: (next) => {
         if (current === id) open(next);
       },
@@ -394,6 +425,9 @@ export function createLauncher(send, activate, native = false) {
   open(null);
   return {
     native,
+    get restarting() {
+      return restarting;
+    },
     windows: () => open("tmux"),
     invoke,
     receive,

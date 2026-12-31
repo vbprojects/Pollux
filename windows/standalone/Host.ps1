@@ -134,6 +134,8 @@ function New-PolluxStartInfo([string]$File) {
 }
 $server = New-PolluxStartInfo $helper
 $server.Arguments = 'serve'
+$server.EnvironmentVariables['POLLUX_RESTART_MODE'] = if ($Funnel) { 'funnel' } else { 'private' }
+$restartRequested = $false
 $server.EnvironmentVariables['POLLUX_UPDATE_ENGINE'] = (Get-Process -Id $PID).Path
 $server.WorkingDirectory = $env:USERPROFILE
 if ($CodexExe) {
@@ -147,7 +149,7 @@ $gate = $null
 try {
     $daemon = [System.Diagnostics.Process]::Start($server)
     if ($daemon.WaitForExit(800)) { throw 'SSH host exited. Run setup or check the port.' }
-    $bridge = [System.Diagnostics.Process]::Start((New-PolluxStartInfo "$PSScriptRoot\pollux.exe"))
+    $bridge = [System.Diagnostics.Process]::Start((New-PolluxStartInfo (Join-Path $PSScriptRoot "pollux.exe")))
     if ($bridge.WaitForExit(500)) { throw 'Bridge could not start. Check port 8791.' }
     if ($Funnel) {
         $guard = New-PolluxStartInfo $helper
@@ -167,9 +169,13 @@ try {
     while (!$bridge.WaitForExit(500)) {
         if ($AtSignIn -and !(Test-Path -LiteralPath $startup)) { return }
         if ($gate -and $gate.HasExited) { throw 'Funnel stopped. Shutting down Pollux.' }
-        if ($daemon.HasExited) { throw 'Windows SSH host exited.' }
+        if ($daemon.HasExited) {
+            if ($daemon.ExitCode -ne 42) { throw 'Windows SSH host exited.' }
+            $restartRequested = $true
+            break
+        }
     }
-    if ($bridge.ExitCode -ne 0) { throw 'Bridge exited unexpectedly.' }
+    if (!$restartRequested -and $bridge.ExitCode -ne 0) { throw 'Bridge exited unexpectedly.' }
 } finally {
     if ($gate -and !$gate.HasExited) {
         $gate.StandardInput.Close()
@@ -177,8 +183,26 @@ try {
     }
     foreach ($proc in @($gate, $bridge, $daemon)) {
         if ($proc) {
-            if (!$proc.HasExited) { $proc.Kill() }
+            if (!$proc.HasExited) { $proc.Kill(); $proc.WaitForExit() }
             $proc.Dispose()
         }
+    }
+}
+
+if ($restartRequested) {
+    Write-Host 'Restarting Pollux to apply the staged update.'
+    # Allow the foreground Tailscale route to disappear before preflight.
+    if ($Funnel) {
+        for ($i = 0; $i -lt 10; $i++) {
+            Start-Sleep -Milliseconds 500
+            $config = & $script:TailscaleExe serve status --json
+            if ($LASTEXITCODE -eq 0 -and (($config -join '') -replace '\s','') -in @('null','{}')) { break }
+        }
+    }
+    if ($bootState.ContainsKey('restart')) {
+        $bootState.restart = $true
+    } else {
+        # An older bootstrap can run the versioned host but has no restart loop.
+        & (Join-Path $PSScriptRoot 'Pollux.ps1') @PSBoundParameters
     }
 }

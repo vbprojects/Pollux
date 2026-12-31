@@ -63,6 +63,18 @@ if (!$Local -or $SshPort -ne 2345) { throw 'Lost original arguments' }
     if ($result -ne $candidate -or (Read-Marker active) -ne $candidate -or (Read-Marker failed) -ne 'v1.2.0') { throw 'Rollback failed' }
     & "$temp/Pollux.ps1" -DisableAutoUpdate
     if ((& "$temp/Pollux.ps1" -Local -SshPort 2345) -ne $candidate) { throw 'Active version did not persist' }
+    # Relaunch the running host with its original arguments, then roll back
+    # a failing candidate without exiting the launcher.
+    [IO.File]::WriteAllText("$cache/$candidate/Host.ps1", $hostScript + @'
+
+if (!(Read-Marker failed)) {
+    Write-Marker pending v1.2.0
+    $bootState.restart = $true
+}
+'@)
+    [IO.File]::Delete("$cache/failed")
+    $result = & "$temp/Pollux.ps1" -Local -SshPort 2345
+    if (($result -join ',') -ne "$candidate,$candidate" -or (Read-Marker failed) -ne 'v1.2.0') { throw 'Remote rollback failed' }
     Write-Host 'Update rejection, activation and rollback passed'
 } finally {
     $env:LOCALAPPDATA = $orig

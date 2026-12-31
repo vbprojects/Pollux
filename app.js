@@ -609,6 +609,13 @@ async function dispatch(event, value, source = state.epoch) {
         return;
       case "retryDiscovery":
       case "disconnect":
+        if (launcher?.restarting) {
+          cleanup();
+          status(
+            "Pollux restart requested. Wait a moment, then reload and sign in again.",
+          );
+          break;
+        }
         cleanup();
         status(
           value?.includes("unable to authenticate")

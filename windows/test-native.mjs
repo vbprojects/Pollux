@@ -1,7 +1,13 @@
 // Run only on a disposable Windows runner with a fresh per-user installation.
 import { chromium } from "playwright";
 import { execFileSync, spawn } from "node:child_process";
-import { readFileSync, writeFileSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import assert from "node:assert/strict";
@@ -14,6 +20,12 @@ const installed = execFileSync("./native/Pollux/pollux-apps.exe", ["install"], {
 });
 const pin = installed.match(/SHA256:[A-Za-z0-9+/]{43}/)[0];
 const keys = join(state, "authorized_keys");
+const cache = join(state, "updates");
+const candidate = "v999.0.1";
+const staged = join(cache, candidate);
+const pending = join(cache, "pending");
+const active = join(cache, "active");
+assert.ok(!existsSync(active) && !existsSync(pending) && !existsSync(staged));
 assert.equal(readFileSync(keys).length, 0);
 const service = spawn(
   "pwsh",
@@ -164,6 +176,43 @@ function Get-Download($URL,$Path,$Limit) {
     await page.click("#app-codex");
     await page.waitForSelector("#newChat:enabled");
     console.log("Native Codex app-server connected");
+    if (!i) {
+      await page.click("#detach");
+      continue;
+    }
+
+    // Simulate a verified, staged copy on this disposable runner.
+    cpSync("native/Pollux", staged, { recursive: true });
+    writeFileSync(join(staged, "VERSION"), candidate);
+    writeFileSync(pending, candidate);
+    await page.click("#home");
+    await page.click("#app-updates");
+    const restart = page.getByText("Restart and apply", { exact: true });
+    page.once("dialog", (dialog) => dialog.dismiss());
+    await restart.click();
+    assert.ok(existsSync(pending));
+    page.once("dialog", (dialog) => dialog.accept());
+    await restart.click();
+    await page.getByText("Restart requested", { exact: true }).waitFor();
+    for (
+      let n = 0;
+      n < 100 && !startup.includes("Updated host and PWA to " + candidate);
+      n++
+    ) {
+      assert.equal(service.exitCode, null);
+      await delay(200);
+    }
+    assert.equal(readFileSync(active, "utf8"), candidate);
+    assert.ok(!existsSync(pending));
+    await page.reload();
+    await page.fill("#user", user);
+    await page.fill("#pin", pin);
+    await page.click("#connect");
+    await page.click("#app-updates");
+    await page.getByText("Running " + candidate, { exact: true }).waitFor();
+    console.log(
+      "Confirmed remote restart, activation and fresh Titan login passed",
+    );
     await page.click("#detach");
   }
 } catch (e) {
@@ -174,4 +223,6 @@ function Get-Download($URL,$Path,$Limit) {
   await browser?.close();
   if (service.exitCode === null)
     execFileSync("taskkill", ["/T", "/F", "/PID", String(service.pid)]);
+  for (const marker of [active, pending]) rmSync(marker, { force: true });
+  rmSync(staged, { recursive: true, force: true, maxRetries: 10 });
 }

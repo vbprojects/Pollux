@@ -114,28 +114,32 @@ if ($CheckForUpdates -or $UpdateNow -or ($auto -and !$pending)) {
     }
 }
 
-# Only commit a trial after its SSH server, bridge and optional gate started.
-$trial = $launch -and $pending -and (Read-Version $pending) -gt (Read-Version $installed)
-$bootState = @{ ready=$false }
-$polluxReady = {
+do {
+    # Only commit a trial after its SSH server, bridge and optional gate started.
+    $trial = $launch -and $pending -and (Read-Version $pending) -gt (Read-Version $installed)
+    $bootState = @{ ready=$false; restart=$false }
+    $polluxReady = {
+        if ($trial) {
+            Write-Marker 'active' $pending
+            $bootState.ready = $true
+            [IO.File]::Delete((Join-Path $cache 'pending'))
+            Write-Host "Updated host and PWA to $pending."
+        }
+    }
     if ($trial) {
-        Write-Marker 'active' $pending
-        $bootState.ready = $true
-        [IO.File]::Delete((Join-Path $cache 'pending'))
-        Write-Host "Updated host and PWA to $pending."
+        try {
+            & (Join-Path $cache "$pending\Host.ps1") @PSBoundParameters
+            if (!$bootState.ready) { throw 'Candidate exited before startup completed.' }
+            $installed = $pending
+            $previous = Join-Path $cache $installed
+        } catch {
+            if ($bootState.ready) { throw }
+            Write-Warning "Pollux $pending failed to start. Restoring $installed. $($_.Exception.Message)"
+            Write-Marker 'failed' $pending
+            [IO.File]::Delete((Join-Path $cache 'pending'))
+            $trial = $false
+        }
     }
-}
-if ($trial) {
-    try {
-        & (Join-Path $cache "$pending\Host.ps1") @PSBoundParameters
-        if (!$bootState.ready) { throw 'Candidate exited before startup completed.' }
-        return
-    } catch {
-        if ($bootState.ready) { throw }
-        Write-Warning "Pollux $pending failed to start. Restoring $installed. $($_.Exception.Message)"
-        Write-Marker 'failed' $pending
-        [IO.File]::Delete((Join-Path $cache 'pending'))
-        $trial = $false
-    }
-}
-& (Join-Path $previous 'Host.ps1') @PSBoundParameters
+    if (!$trial) { & (Join-Path $previous 'Host.ps1') @PSBoundParameters }
+    if ($bootState.restart) { $pending = Read-Marker 'pending' }
+} while ($bootState.restart)
