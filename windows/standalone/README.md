@@ -11,6 +11,26 @@ The bridge listens on Windows loopback port 8791. Its private SSH server uses lo
 
 For phones, proxy a private HTTPS hostname with WebSocket support to 127.0.0.1:8791, preserving Host. Use `.\Pollux.ps1 -PrivateHost desktop.example.ts.net`. Only add `-Pages` if you trust all code on the shared vbprojects.github.io origin. A different origin requires its own WebAuthn registration.
 
+## Automatic updates
+
+Versions through v0.3.0 need one manual upgrade. Stop Pollux, extract the new native ZIP into a private folder, and keep launching its `Pollux.ps1`. If you moved the installation, recreate any sign-in shortcut with `-EnableFunnelStartup`. Use the same Windows account. The host identity, authorized keys, PIN and Codex configuration live outside the package.
+
+Automatic updates are enabled by default. The launcher checks the latest stable GitHub release on startup. While running, it checks daily and stages any newer version for the next restart. It never restarts a live session. Reload the desktop PWA after restarting the host. The launcher and verifier in the original installation remain the bootstrap for future versions.
+
+- `.\Pollux.ps1 -CheckForUpdates` checks availability without installing.
+- `.\Pollux.ps1 -UpdateNow` downloads and verifies a newer release. Restart Pollux to activate it.
+- `.\Pollux.ps1 -DisableAutoUpdate` stops scheduled checks. A previously staged update still applies at restart. Use `-EnableAutoUpdate` to resume.
+
+Pollux verifies the GitHub asset digest, the GitHub Actions attestation against the Pollux publishing workflow on main and the version inside the signed ZIP. It downloads a SHA-256 pinned GitHub CLI verifier when staging an update. No GitHub login or system installation is required. Individual executables do not have Authenticode signatures. Protect the installation folder and `%LOCALAPPDATA%\Pollux\Windows\updates` from other users.
+
+The launcher keeps the current version if checking or verification fails. If a new host fails before reporting startup, it tries the previous version and skips the failed version on future checks. This covers startup failures, not failures after startup. A failed version can be retried by installing the verified release manually.
+
+## Reusable Funnel PIN
+
+Run `.\Pollux.ps1 -SetFunnelPin` in an interactive PowerShell window. Enter and confirm 10 to 32 random digits. Choose a distinct PIN, never your Titan or Windows PIN. Restart Pollux with `-Funnel` to activate it. The same PIN will work at subsequent sign-ins and restarts. `.\Pollux.ps1 -ClearFunnelPin` restores random startup codes on the next launch. Setting a PIN does not enable public access.
+
+The PIN replaces only the outer Funnel access code. It is stored as a salted PBKDF2 verifier protected by your Windows account using DPAPI. Pollux never prints the fixed PIN or puts it in the QR code. Every restart invalidates existing access cookies. The desktop fingerprint and Titan verification still protect SSH. Temporary codes are the default and limit the lifetime of a leaked code.
+
 ## Windows startup and Tailscale
 
 The standalone launcher checks the local Tailscale client for its active `.ts.net` hostname. If found, open the printed HTTPS URL from a device on your tailnet. If you have not configured HTTPS forwarding yet, review your tailnet access rules and run `tailscale serve --bg http://127.0.0.1:8791` in another console. Pollux does not change your Tailscale configuration. The QR goes into the Pollux scanner, not the phone's general camera app.
@@ -23,7 +43,7 @@ Use this mode only if you need access from devices outside your tailnet. It make
 
 1. Check `tailscale serve status` and `tailscale funnel status`. Pollux requires an empty Serve configuration. Resolve any existing routes yourself before continuing. Never point Funnel directly at port 8791.
 2. Run `.\Pollux.ps1 -Funnel` for one session. Follow any Tailscale approval instructions. Wait for Tailscale to confirm the public HTTPS URL. Ctrl+C stops the session.
-3. Open the desktop's own HTTPS URL, enter the 16-character code from its console, and pair or unlock as usual. The QR only contains public details. The access code is separate from the Titan key and the encrypted profile. Restarting Pollux changes the code and invalidates all access cookies. Reload the home page to enter the new code. The GitHub Pages client cannot be used in this mode.
+3. Open the desktop's own HTTPS URL, enter the 16-character console code or your configured Funnel PIN, and pair or unlock as usual. The QR only contains public details. The access code is separate from the Titan key and the encrypted profile. Restarting Pollux rotates temporary codes and invalidates all access cookies. Reload the home page to enter the new code. The GitHub Pages client cannot be used in this mode.
 4. To start automatically at Windows sign-in, run `.\Pollux.ps1 -EnableFunnelStartup` once. This adds a shortcut for the current user. It launches the console at sign-in and waits for Tailscale. It does not run before sign-in or change execution policy. Disable before moving the installation.
 5. Run `.\Pollux.ps1 -DisableFunnelStartup` to remove the shortcut and stop a sign-in instance, including its desktop sessions. Stop a manually launched instance separately with Ctrl+C. Check `tailscale funnel status` afterward. Plain `.\Pollux.ps1` does not start Funnel.
 

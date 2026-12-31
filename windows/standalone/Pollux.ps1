@@ -1,6 +1,9 @@
 # Run as the interactive Windows user. No Windows service is installed.
 [CmdletBinding()]
 param(
+    [switch]$SetFunnelPin, [switch]$ClearFunnelPin,
+    [switch]$EnableAutoUpdate, [switch]$DisableAutoUpdate,
+    [switch]$CheckForUpdates, [switch]$UpdateNow,
     [switch]$Install, [switch]$Deps, [switch]$Pair,
     [string]$CodexExe,
     [ValidateRange(1,65535)][int]$SshPort = 2222,
@@ -31,170 +34,119 @@ if ($EnableFunnelStartup -or $DisableFunnelStartup) {
     Write-Host 'Public Funnel startup enabled for this Windows user at sign-in. Use -DisableFunnelStartup to undo.'
     return
 }
-if ($AtSignIn -and !$Funnel) { throw '-AtSignIn requires -Funnel.' }
-if ($Funnel -and ($Local -or $PrivateHost -or $Install -or $Pair -or $Pages)) {
-    throw 'Use -Funnel separately. It requires the detected Tailscale hostname and the built-in PWA.'
+
+. "$PSScriptRoot\Update.ps1"
+[void][IO.Directory]::CreateDirectory($cache)
+if (($SetFunnelPin -or $ClearFunnelPin -or $EnableAutoUpdate -or $DisableAutoUpdate -or $CheckForUpdates -or $UpdateNow) -and $PSBoundParameters.Count -ne 1) {
+    throw 'Run PIN and update commands separately.'
 }
-
-function Get-PolluxTailscaleHost {
-    $cli = Get-Command tailscale.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    $exe = if ($cli) { $cli.Source } else { "$env:ProgramFiles\Tailscale\tailscale.exe" }
-    if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { return }
-
-    $proc = New-Object System.Diagnostics.Process
-    try {
-        $proc.StartInfo.FileName = $exe
-        $proc.StartInfo.Arguments = 'status --json --peers=false'
-        $proc.StartInfo.UseShellExecute = $false
-        $proc.StartInfo.RedirectStandardOutput = $true
-        $proc.StartInfo.CreateNoWindow = $true
-        [void]$proc.Start()
-        $output = $proc.StandardOutput.ReadToEndAsync()
-        if (!$proc.WaitForExit(4000)) { $proc.Kill(); throw 'Tailscale timed out.' }
-        if ($proc.ExitCode -ne 0 -or !$output.Wait(1000)) { throw 'Tailscale status unavailable.' }
-        $status = $output.Result | ConvertFrom-Json
-        if ($status.BackendState -ne 'Running') { return }
-        $dns = ([string]$status.Self.DNSName).TrimEnd('.').ToLowerInvariant()
-        if ($dns.Length -le 253 -and $dns -cmatch '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+ts\.net$') {
-            $script:TailscaleExe = $exe
-            return $dns
-        }
-        Write-Warning 'Tailscale has no valid ts.net hostname.'
-    } catch {
-        Write-Warning "Could not detect Tailscale. $($_.Exception.Message)"
-    } finally { $proc.Dispose() }
+if ($DisableAutoUpdate) {
+    [IO.File]::WriteAllText($disabled, 'off')
+    Write-Host 'Automatic updates disabled. The current version stays active.'
+    return
 }
-
-if ($Local -and ($PrivateHost -or $Pages)) { throw '-Local cannot be combined with -PrivateHost or -Pages.' }
-if (!$Install -and !$PrivateHost -and !$Local) {
-    $detected = Get-PolluxTailscaleHost
-    if ($AtSignIn) {
-        for ($attempt = 0; !$detected -and $attempt -lt 20; $attempt++) {
-            if (!(Test-Path -LiteralPath $startup)) { return }
-            Start-Sleep -Seconds 3
-            $detected = Get-PolluxTailscaleHost
-        }
-    }
-    if ($Funnel) {
-        if (!$detected) { throw 'Funnel requires an active Tailscale DNS name. Nothing was exposed.' }
-        $config = & $script:TailscaleExe serve status --json
-        if ($LASTEXITCODE -ne 0 -or (($config -join '') -replace '\s','') -notin @('null','{}')) {
-            throw 'Unable to confirm an empty Tailscale Serve configuration. Review tailscale serve status before using Funnel. No configuration was replaced.'
-        }
-    }
-    if ($detected) {
-        $PrivateHost = $detected
-        Write-Host "Detected Tailscale hostname: $PrivateHost"
-        if (!$Funnel) { Write-Host 'If HTTPS is not set up, run in another console: tailscale serve --bg http://127.0.0.1:8791' }
+if ($EnableAutoUpdate) {
+    [IO.File]::Delete($disabled)
+    Write-Host 'Automatic updates enabled for the next launch.'
+    return
+}
+$installed = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'VERSION')).Trim()
+[void](Read-Version $installed)
+$previous = $PSScriptRoot
+$active = Read-Marker 'active'
+if ($active -and (Read-Version $active) -gt (Read-Version $installed)) {
+    $installed = $active
+    $previous = Join-Path $cache $active
+}
+if ($SetFunnelPin -or $ClearFunnelPin) {
+    $exe = Join-Path $previous 'pollux-apps.exe'
+    if ($ClearFunnelPin) {
+        & $exe clear-pin
+        if ($LASTEXITCODE -ne 0) { throw 'Could not clear the PIN.' }
     } else {
-        Write-Host 'No active Tailscale hostname detected. Use -PrivateHost for remote access.'
-    }
-}
-if ($Pages -and !$PrivateHost) { throw '-Pages requires Tailscale or -PrivateHost.' }
-
-if ($PrivateHost -and ($PrivateHost.Length -gt 253 -or $PrivateHost -match '^[0-9.]+$')) {
-    throw 'Use a private DNS hostname without a scheme, port or path.'
-}
-if ($Deps -and !$Install) { throw 'Use -Install -Deps to install the optional Codex CLI.' }
-$tools = Join-Path $env:LOCALAPPDATA 'Pollux'
-$state = Join-Path $tools 'Windows'
-$helper = Join-Path $PSScriptRoot 'pollux-apps.exe'
-function Show-PolluxPairing {
-    $address = if ($PrivateHost) { $PrivateHost.ToLowerInvariant() } else { 'localhost' }
-    $image = & $helper qr $address
-    if ($LASTEXITCODE -ne 0) { throw 'Unable to create QR. Run -Install first.' }
-    Write-Host "Public pairing image: $image"
-    if (!$QrFileOnly) {
-        try { Start-Process -FilePath $image }
-        catch { Write-Warning 'Open the pairing image above manually.' }
-    }
-}
-if ($Pair) {
-    if ($Install -or $NoQR) { throw 'Run -Pair separately after installing Pollux.' }
-    Show-PolluxPairing
-    return
-}
-if ($Install) {
-    if (!$CodexExe) { $CodexExe = (Get-Command codex.exe -ErrorAction SilentlyContinue).Source }
-    if (!$CodexExe -and (Test-Path "$tools\codex.exe")) { $CodexExe = "$tools\codex.exe" }
-    if (!$CodexExe -and $Deps) {
-        New-Item -ItemType Directory -Force $tools | Out-Null
-        $tmp = Join-Path $tools ([guid]::NewGuid().ToString())
+        $first = Read-Host 'New Funnel PIN (10 to 32 random digits, separate from your Titan PIN)' -AsSecureString
+        $again = Read-Host 'Confirm Funnel PIN' -AsSecureString
+        $info = New-Object Diagnostics.ProcessStartInfo
+        $info.FileName = $exe
+        $info.Arguments = 'set-pin'
+        $info.UseShellExecute = $false
+        $info.RedirectStandardInput = $true
+        $proc = [Diagnostics.Process]::Start($info)
         try {
-            curl.exe -fsSL --retry 3 'https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-x86_64-pc-windows-msvc.exe' -o $tmp
-            if ($LASTEXITCODE -ne 0 -or (Get-FileHash $tmp).Hash -ne '1ced3037c27ab68bd7e53e7ef5801293fea743ec7474b6318d2788c8d0bbf9a2') {
-                throw 'Codex download failed verification.'
+            foreach ($secret in $first,$again) {
+                $ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+                try { $proc.StandardInput.WriteLine([Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)) }
+                finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr) }
             }
-            $CodexExe = "$tools\codex.exe"
-            Move-Item $tmp $CodexExe
-        } finally { if (Test-Path $tmp) { Remove-Item -LiteralPath $tmp } }
-    }
-    & $helper install
-    if ($LASTEXITCODE -ne 0) { throw 'Windows setup failed.' }
-    if ($CodexExe) {
-        $path = (Get-Item -LiteralPath $CodexExe).FullName
-        Set-Content "$state\codex-path" -Value $path -Encoding UTF8
-        Write-Host "Codex login command: & '$path' login"
-    }
-    return
-}
-if (!$CodexExe -and (Test-Path "$state\codex-path")) { $CodexExe = Get-Content "$state\codex-path" -Encoding UTF8 }
-function New-PolluxStartInfo([string]$File) {
-    $info = New-Object System.Diagnostics.ProcessStartInfo
-    $info.FileName = $File
-    $info.WorkingDirectory = $PSScriptRoot
-    $info.UseShellExecute = $false
-    $info.EnvironmentVariables['SSH_PORT'] = "$SshPort"
-    foreach ($key in 'RELAY_HOST','RELAY_UI_HOST','POLLUX_CODEX') { $info.EnvironmentVariables.Remove($key) }
-    if ($PrivateHost) { $info.EnvironmentVariables['RELAY_HOST'] = $PrivateHost.ToLowerInvariant() }
-    if ($Pages) { $info.EnvironmentVariables['RELAY_UI_HOST'] = 'vbprojects.github.io' }
-    return $info
-}
-$server = New-PolluxStartInfo $helper
-$server.Arguments = 'serve'
-$server.WorkingDirectory = $env:USERPROFILE
-if ($CodexExe) {
-    $path = (Get-Item -LiteralPath $CodexExe).FullName
-    $server.EnvironmentVariables['POLLUX_CODEX'] = $path
-    $server.EnvironmentVariables['PATH'] += ';' + (Split-Path $path)
-}
-$daemon = $null
-$bridge = $null
-$gate = $null
-try {
-    $daemon = [System.Diagnostics.Process]::Start($server)
-    if ($daemon.WaitForExit(800)) { throw 'SSH host exited. Run setup or check the port.' }
-    $bridge = [System.Diagnostics.Process]::Start((New-PolluxStartInfo "$PSScriptRoot\pollux.exe"))
-    if ($bridge.WaitForExit(500)) { throw 'Bridge could not start. Check port 8791.' }
-    if ($Funnel) {
-        $guard = New-PolluxStartInfo $helper
-        $guard.Arguments = 'funnel "' + $script:TailscaleExe + '"'
-        $guard.RedirectStandardInput = $true
-        $gate = [System.Diagnostics.Process]::Start($guard)
-        if ($gate.WaitForExit(800)) { throw 'Funnel failed to start. Check Tailscale access and permissions.' }
-    }
-    if ($Pages) { Write-Host 'Open https://vbprojects.github.io/Pollux/' }
-    elseif ($PrivateHost) { Write-Host "Open https://$PrivateHost/" }
-    else { Write-Host 'Open http://localhost:8791/ on this computer only.' }
-    if (!$NoQR) {
-        try { Show-PolluxPairing }
-        catch { Write-Warning "Pairing QR unavailable. $($_.Exception.Message)" }
-    }
-    while (!$bridge.WaitForExit(500)) {
-        if ($AtSignIn -and !(Test-Path -LiteralPath $startup)) { return }
-        if ($gate -and $gate.HasExited) { throw 'Funnel stopped. Shutting down Pollux.' }
-        if ($daemon.HasExited) { throw 'Windows SSH host exited.' }
-    }
-    if ($bridge.ExitCode -ne 0) { throw 'Bridge exited unexpectedly.' }
-} finally {
-    if ($gate -and !$gate.HasExited) {
-        $gate.StandardInput.Close()
-        [void]$gate.WaitForExit(1500)
-    }
-    foreach ($proc in @($gate, $bridge, $daemon)) {
-        if ($proc) {
-            if (!$proc.HasExited) { $proc.Kill() }
+            $proc.StandardInput.Close()
+            $proc.WaitForExit()
+            if ($proc.ExitCode -ne 0) { throw 'PIN was not saved.' }
+        } finally {
+            $proc.StandardInput.Close()
             $proc.Dispose()
+            $first.Dispose()
+            $again.Dispose()
         }
     }
+    Write-Host 'Funnel access updated. Restart Pollux to apply it and invalidate existing access cookies.'
+    return
 }
+
+$launch = !($Install -or $Pair)
+$auto = $launch -and ![IO.File]::Exists($disabled)
+$pending = Read-Marker 'pending'
+if ($pending -and (Read-Version $pending) -le (Read-Version $installed)) { $pending = $null }
+if ($CheckForUpdates -or $UpdateNow -or ($auto -and !$pending)) {
+    $lock = $null
+    try {
+        $lock = [IO.File]::Open((Join-Path $cache 'update.lock'), 'OpenOrCreate','ReadWrite','None')
+        if (!$pending -or $CheckForUpdates) {
+            Find-PolluxUpdate $installed -Stage:(!$CheckForUpdates)
+        }
+        $pending = Read-Marker 'pending'
+    } catch {
+        if ($CheckForUpdates -or $UpdateNow) { throw }
+        Write-Warning "Update check skipped. Keeping Pollux $installed. $($_.Exception.Message)"
+    } finally { if ($lock) { $lock.Dispose() } }
+    if ($CheckForUpdates -or $UpdateNow) {
+        if ($pending) { Write-Host "Pollux $pending is staged for the next launch." }
+        return
+    }
+}
+
+# Only commit a trial after its SSH server, bridge and optional gate started.
+$trial = $launch -and $pending -and (Read-Version $pending) -gt (Read-Version $installed)
+$bootState = @{ ready=$false; next=[DateTime]::UtcNow.AddDays(1) }
+$bootstrap = $PSCommandPath
+$polluxReady = {
+    if ($trial) {
+        Write-Marker 'active' $pending
+        $bootState.ready = $true
+        [IO.File]::Delete((Join-Path $cache 'pending'))
+        Write-Host "Updated host and PWA to $pending."
+    }
+}
+$polluxTick = {
+    if ([DateTime]::UtcNow -lt $bootState.next) { return }
+    $bootState.next = [DateTime]::UtcNow.AddDays(1)
+    if (![IO.File]::Exists($disabled)) {
+        try {
+            $engine = (Get-Process -Id $PID).Path
+            Start-Process -FilePath $engine -ArgumentList ('-NoProfile -File "' + $bootstrap + '" -UpdateNow') -NoNewWindow
+        } catch { Write-Warning 'Background update check could not start.' }
+    }
+}
+if ($trial) {
+    try {
+        & (Join-Path $cache "$pending\Host.ps1") @PSBoundParameters
+        if (!$bootState.ready) { throw 'Candidate exited before startup completed.' }
+        return
+    } catch {
+        if ($bootState.ready) { throw }
+        Write-Warning "Pollux $pending failed to start. Restoring $installed. $($_.Exception.Message)"
+        Write-Marker 'failed' $pending
+        [IO.File]::Delete((Join-Path $cache 'pending'))
+        $trial = $false
+    }
+}
+& (Join-Path $previous 'Host.ps1') @PSBoundParameters

@@ -15,5 +15,5 @@ for target in linux-{x86_64,arm64} windows-x86_64; do
     cp "${files[@]}" ../../release/
   )
 done
-cp setup.sh release/
+cp dist/pollux-provenance/pollux-windows-native-x86_64.zip.jsonl setup.sh release/
 (cd release && sha256sum pollux-* setup.sh > SHA256SUMS && sha256sum -c SHA256SUMS)

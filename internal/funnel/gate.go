@@ -29,6 +29,8 @@ type client struct {
 
 type gate struct {
 	host, code, session string
+	verifier            []byte
+	nextPIN             time.Time
 	next                http.Handler
 	audit               func(string, string)
 	now                 func() time.Time
@@ -126,7 +128,11 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, 256)
 		if r.ParseForm() == nil && len(r.PostForm["code"]) == 1 {
 			code := strings.ToUpper(strings.TrimSpace(r.PostForm.Get("code")))
-			accepted = subtle.ConstantTimeCompare([]byte(code), []byte(g.code)) == 1
+			if g.verifier != nil {
+				accepted = g.verifyPIN(ip, code)
+			} else {
+				accepted = subtle.ConstantTimeCompare([]byte(code), []byte(g.code)) == 1
+			}
 		}
 	}
 	failed := (submit && !accepted) || (socket && (!authorized || !origin))
@@ -162,7 +168,11 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
-		io.WriteString(w, login)
+		page := login
+		if g.verifier != nil {
+			page = strings.NewReplacer("the current access code from the Windows console", "your fixed Funnel PIN", "Desktop access code", "Funnel PIN", `name="code"`, `name="code" inputmode="numeric"`).Replace(page)
+		}
+		io.WriteString(w, page)
 		return
 	}
 	if socket {

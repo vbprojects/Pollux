@@ -118,3 +118,44 @@ func TestTemporaryBan(t *testing.T) {
 		}
 	}
 }
+
+func TestFixedPIN(t *testing.T) {
+	const pin = "5917248053"
+	const origin = "https://" + site
+	const ip = "192.0.2.6"
+	for _, bad := range []string{"", "1234", "0123456789", "9999999999", "abcd12345678"} {
+		if _, err := NewPIN(bad); err == nil {
+			t.Fatal("weak PIN accepted")
+		}
+	}
+	v, err := NewPIN(pin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var old string
+	for i := 0; i < 2; i++ {
+		g := newGate(site, func(string, string) {})
+		g.verifier = v
+		page := request(g, "/", "", ip, "", "").Body.String()
+		if !strings.Contains(page, "Funnel PIN") || strings.Contains(page, pin) {
+			t.Fatal("bad prompt")
+		}
+		now := time.Now()
+		g.now = func() time.Time { return now }
+		if request(g, "/access", "code="+g.code, ip, origin, "").Code != 403 {
+			t.Fatal("random fallback")
+		}
+		if request(g, "/access", "code=5917248054", ip, origin, "").Code != 403 {
+			t.Fatal("wrong PIN")
+		}
+		now = now.Add(time.Second)
+		w := request(g, "/access", "code="+pin, ip, origin, "")
+		if w.Code != 303 {
+			t.Fatal(w.Code)
+		}
+		if old != "" && request(g, "/ssh", "", ip, origin, old).Code != 403 {
+			t.Fatal("session survived restart")
+		}
+		old = w.Result().Cookies()[0].Value
+	}
+}

@@ -21,7 +21,7 @@ try {
     Invoke-Checked go build -trimpath -ldflags '-s -w' -o "$out/pollux-apps.exe" ./apps
     $portable = "$dir/native/Pollux"
     New-Item -ItemType Directory -Path $portable -Force | Out-Null
-    Copy-Item public,THIRD_PARTY.txt,windows/standalone/*,"$out/pollux.exe","$out/pollux-apps.exe","$prefix/LICENSE","$prefix/LICENSES" "$portable/" -Recurse
+    Copy-Item public,VERSION,THIRD_PARTY.txt,windows/standalone/*,"$out/pollux.exe","$out/pollux-apps.exe","$prefix/LICENSE","$prefix/LICENSES" "$portable/" -Recurse
     $native = 'pollux-windows-native-x86_64.zip'
     Compress-Archive -Path $portable -DestinationPath $native -Force
     $env:GOOS = 'linux'

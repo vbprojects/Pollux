@@ -33,7 +33,10 @@ func containChildren() error {
 	return windows.AssignProcessToJobObject(job, windows.CurrentProcess())
 }
 
-func Run(cli string) error {
+func Run(cli string, verifier []byte) error {
+	if verifier != nil && len(verifier) != verifierSize {
+		return errors.New("damaged Funnel PIN verifier")
+	}
 	host := os.Getenv("RELAY_HOST")
 	root := os.Getenv("LOCALAPPDATA")
 	if host == "" || os.Getenv("RELAY_UI_HOST") != "" || !filepath.IsAbs(cli) || !filepath.IsAbs(root) {
@@ -53,6 +56,7 @@ func Run(cli string) error {
 	}
 	defer ln.Close()
 	gate := newGate(host, audit.record)
+	gate.verifier = verifier
 	srv := http.Server{Handler: gate, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 10 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16384, ErrorLog: log.New(io.Discard, "", 0)}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -64,7 +68,11 @@ func Run(cli string) error {
 	cmd := exec.CommandContext(ctx, cli, "funnel", "--https=443", "http://"+ln.Addr().String())
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	fmt.Println("Public access requested. Wait for Tailscale confirmation. Keep this code private.")
-	fmt.Println("Pollux access code:", gate.code)
+	if verifier == nil {
+		fmt.Println("Pollux access code:", gate.code)
+	} else {
+		fmt.Println("Using your fixed Funnel PIN.")
+	}
 	audit.record("Funnel starting", "-")
 	defer audit.record("Funnel stopped", "-")
 	err = cmd.Run()

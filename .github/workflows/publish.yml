@@ -120,6 +120,8 @@ jobs:
         shell: pwsh
         run: |
           Expand-Archive pollux-windows-native-x86_64.zip native
+          ./windows/test-update.ps1
+          ./native/Pollux/Pollux.ps1 -DisableAutoUpdate
           ./native/Pollux/Pollux.ps1 -Install -Deps
           npm ci --ignore-scripts
           if ($LASTEXITCODE -ne 0) { throw 'Browser test dependencies failed' }
@@ -134,8 +136,40 @@ jobs:
             pollux-windows-native-x86_64.zip
             SHA256SUMS
           if-no-files-found: error
+  attest:
+    needs: windows
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: pollux-windows-x86_64
+      - name: Sign native Windows package provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        id: sign
+        with:
+          subject-path: pollux-windows-native-x86_64.zip
+          create-storage-record: false
+      - name: Check the same identity and branch policy as the updater
+        env:
+          BUNDLE: ${{ steps.sign.outputs.bundle-path }}
+        run: |
+          file=pollux-windows-native-x86_64.zip
+          cp "$BUNDLE" "$file.jsonl"
+          gh attestation verify "$file" --bundle "$file.jsonl" --repo vbprojects/Pollux \
+            --signer-workflow vbprojects/Pollux/.github/workflows/publish.yml \
+            --source-ref refs/heads/main --deny-self-hosted-runners
+      - uses: actions/upload-artifact@v6
+        with:
+          name: pollux-provenance
+          path: pollux-windows-native-x86_64.zip.jsonl
+          if-no-files-found: error
   release:
-    needs: [web, host, windows]
+    needs: [web, host, windows, attest]
     if: needs.web.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:

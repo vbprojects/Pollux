@@ -72,9 +72,76 @@ func identity(dir string, install bool) (ssh.Signer, error) {
 	return ssh.NewSignerFromKey(ed25519.NewKeyFromSeed(seed))
 }
 
+func funnelSettings(args []string) error {
+	root := os.Getenv("LOCALAPPDATA")
+	if !filepath.IsAbs(root) {
+		return errors.New("missing LOCALAPPDATA")
+	}
+	dir := filepath.Join(root, "Pollux", "Windows")
+	path := filepath.Join(dir, "funnel-pin.dpapi")
+	switch args[0] {
+	case "clear-pin":
+		err := os.Remove(path)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	case "set-pin":
+		raw, err := io.ReadAll(io.LimitReader(os.Stdin, 128))
+		if err != nil {
+			return err
+		}
+		defer clear(raw)
+		lines := strings.Split(strings.TrimSuffix(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n"), "\n")
+		if len(lines) != 2 || lines[0] != lines[1] {
+			return errors.New("PIN entries must match")
+		}
+		verifier, err := funnel.NewPIN(lines[0])
+		if err != nil {
+			return err
+		}
+		blob, err := protect(verifier, true)
+		if err != nil {
+			return err
+		}
+		if err = os.MkdirAll(dir, 0700); err != nil {
+			return err
+		}
+		f, err := os.CreateTemp(dir, ".pin-*")
+		if err != nil {
+			return err
+		}
+		defer os.Remove(f.Name())
+		_, err = f.Write(blob)
+		if err == nil {
+			err = f.Sync()
+		}
+		if closeErr := f.Close(); err == nil {
+			err = closeErr
+		}
+		if err != nil {
+			return err
+		}
+		return os.Rename(f.Name(), path)
+	default:
+		blob, err := os.ReadFile(path)
+		if os.IsNotExist(err) {
+			return funnel.Run(args[1], nil)
+		}
+		if err != nil {
+			return err
+		}
+		verifier, err := protect(blob, false)
+		if err != nil || len(verifier) == 0 {
+			return errors.New("cannot unlock Funnel PIN. Set it again under this Windows account")
+		}
+		return funnel.Run(args[1], verifier)
+	}
+}
+
 func serveHost(args []string) error {
-	if len(args) == 2 && args[0] == "funnel" {
-		return funnel.Run(args[1])
+	if (len(args) == 2 && args[0] == "funnel") || (len(args) == 1 && (args[0] == "set-pin" || args[0] == "clear-pin")) {
+		return funnelSettings(args)
 	}
 	pairing := len(args) == 2 && args[0] == "qr"
 	if !pairing && (len(args) != 1 || (args[0] != "install" && args[0] != "serve")) {

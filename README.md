@@ -8,6 +8,10 @@ Extract the ZIP and open regular PowerShell in the Pollux folder. Run `.\Pollux.
 
 The [compatibility ZIP](https://github.com/vbprojects/Pollux/releases/latest/download/pollux-windows-x86_64.zip) retains the [Cygwin and WSL backends](windows/README.md).
 
+## Updates and Funnel PIN
+
+The standalone Windows host updates its server and bundled PWA together from stable GitHub releases. Upgrade older builds manually once. Use `.\Pollux.ps1 -SetFunnelPin` for an optional reusable access PIN and restart the host. SSH still requires your hardware key. See [automatic updates](windows/standalone/README.md#automatic-updates) and [PIN setup](windows/standalone/README.md#reusable-funnel-pin).
+
 ## Windows startup and Tailscale
 
 The standalone launcher checks the local Tailscale client for its active `.ts.net` hostname. If found, open the printed HTTPS URL from a device on your tailnet. If you have not configured HTTPS forwarding yet, review your tailnet access rules and run `tailscale serve --bg http://127.0.0.1:8791` in another console. Pollux does not change your Tailscale configuration. The QR goes into the Pollux scanner, not the phone's general camera app.
