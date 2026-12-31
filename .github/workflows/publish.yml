@@ -168,8 +168,35 @@ jobs:
           name: pollux-provenance
           path: pollux-windows-native-x86_64.zip.jsonl
           if-no-files-found: error
+  verify-updater:
+    needs: attest
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: pollux-windows-x86_64
+          path: package
+      - uses: actions/download-artifact@v7
+        with:
+          name: pollux-provenance
+          path: package
+      - name: Exercise the Windows updater against this signed package
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.Net.Http
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          . ./windows/standalone/Update.ps1
+          $dir = (Resolve-Path package).Path
+          $zip = Join-Path $dir $asset
+          Assert-Provenance $dir $zip "$zip.jsonl"
+          Expand-PolluxPackage $zip $dir (Get-Content VERSION -Raw).Trim()
+          ./windows/test-update.ps1
   release:
-    needs: [web, host, windows, attest]
+    needs: [web, host, windows, verify-updater]
     if: needs.web.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     permissions:
