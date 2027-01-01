@@ -9,6 +9,9 @@ if [[ -n ${paths[3]} ]]; then
   codex=$(cygpath -u "${paths[3]}")
   export PATH="$PATH:${codex%/*}"
 fi
+# ForceCommand replaces the per-key guard. Check sshd's authenticated
+# public key against its installed classification before serving any channel.
+"$dir/bin/pollux-apps.exe" check-ssh-key "$(cygpath -w "$dir/authorized_keys")" < "${SSH_USER_AUTH:?Reinstall the updated Pollux Cygwin host}"
 case ${SSH_ORIGINAL_COMMAND:-} in
   'tmux new-session -A -s relay')
     exec tmux new-session -A -s relay

@@ -398,13 +398,55 @@ export function createLauncher(send, activate, native = false) {
     return view;
   }
   const home = el("div", null, "appView"),
-    grid = el("div", null, "appGrid");
-  home.append(el("h2", "Desktop apps"), grid);
-  for (const { id, label, detail, path, color } of apps) {
-    const tile = button(null, () =>
-      id === "settings" ? $("#settings").click() : open(id),
-    );
-    tile.id = "app-" + id;
+    grid = el("div", null, "appGrid"),
+    header = el("div", null, "bar launcherHead"),
+    market = el("div", null, "appView marketplace"),
+    list = el("div", null, "catalog"),
+    search = el("input"),
+    summary = el("p"),
+    empty = el("p", "Your launcher is empty. Open Marketplace to add apps."),
+    restore = button("Restore all", () => {
+      hidden.clear();
+      update(true);
+    });
+  const browse = button("Marketplace", () => open("marketplace"));
+  browse.id = "marketplace";
+  browse.prepend(
+    iconFor({
+      path: "M3 10V4h6v6zM15 10V4h6v6zM3 20v-6h6v6zM18 14v7m-3.5-3.5h7",
+      color: "var(--accent)",
+    }),
+  );
+  header.append(el("h2", "Desktop apps"), browse);
+  home.append(header, grid, empty);
+  const heading = el("div", null, "bar");
+  heading.append(el("h2", "Marketplace"), restore);
+  search.type = "search";
+  search.placeholder = "Search apps";
+  search.setAttribute("aria-label", "Search apps");
+  summary.setAttribute("role", "status");
+  market.append(
+    heading,
+    el(
+      "p",
+      "Choose shortcuts for this browser. Removing a shortcut leaves the app and its sessions running.",
+    ),
+    search,
+    summary,
+    list,
+  );
+  views.set("marketplace", market);
+
+  // Only locally registered IDs can become launchers. Never run code from storage.
+  const preference = "pollux.hiddenApps.v1";
+  const hidden = new Set(),
+    entries = [];
+  try {
+    const saved = JSON.parse(localStorage.getItem(preference));
+    if (Array.isArray(saved))
+      for (const { id } of registry) if (saved.includes(id)) hidden.add(id);
+  } catch {}
+  function iconFor({ path, color }) {
     const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg"),
       stroke = document.createElementNS(icon.namespaceURI, "path");
     icon.setAttribute("viewBox", "0 0 24 24");
@@ -412,12 +454,70 @@ export function createLauncher(send, activate, native = false) {
     stroke.setAttribute("d", path);
     icon.append(stroke);
     icon.style.color = color;
-    tile.append(icon, el("strong", label), el("span", detail));
-    grid.append(tile);
+    return icon;
   }
+  for (const app of apps) {
+    const { id, label, detail } = app;
+    const tile = button(null, () =>
+      id === "settings" ? $("#settings").click() : open(id),
+    );
+    tile.id = "app-" + id;
+    tile.append(iconFor(app), el("strong", label), el("span", detail));
+    const row = el("div", null, "catalogRow"),
+      copy = el("div");
+    copy.append(el("strong", label), el("span", detail));
+    const toggle = button("", () => {
+      if (hidden.has(id)) hidden.delete(id);
+      else hidden.add(id);
+      update(true);
+    });
+    row.append(iconFor(app), copy, toggle);
+    list.append(row);
+    entries.push({ app, tile, row, toggle });
+  }
+  let temporary = false;
+  function update(save = false) {
+    if (save) {
+      try {
+        if (hidden.size)
+          localStorage.setItem(preference, JSON.stringify([...hidden]));
+        else localStorage.removeItem(preference);
+        temporary = false;
+      } catch {
+        temporary = true;
+      }
+    }
+    grid.replaceChildren();
+    const query = search.value.trim().toLowerCase();
+    let matches = 0;
+    for (const { app, tile, row, toggle } of entries) {
+      const add = hidden.has(app.id);
+      if (!add) grid.append(tile);
+      toggle.textContent = add ? "＋ Add" : "Remove";
+      toggle.classList.toggle("add", add);
+      toggle.setAttribute("aria-label", (add ? "Add " : "Remove ") + app.label);
+      row.hidden = !(app.label + " " + app.detail + " " + app.id)
+        .toLowerCase()
+        .includes(query);
+      if (!row.hidden) matches++;
+    }
+    empty.hidden = grid.childElementCount > 0;
+    restore.disabled = grid.childElementCount === apps.length;
+    summary.textContent =
+      (matches
+        ? grid.childElementCount + " of " + apps.length + " on your launcher"
+        : "No matching apps") +
+      (temporary ? " · Changes only last until disconnect." : "");
+  }
+  search.oninput = () => update();
+  update();
   function open(id) {
     if (disposed) return;
     current = id;
+    if (id === "marketplace") {
+      search.value = "";
+      update();
+    }
     const app = apps.find((a) => a.id === id);
     const deck = id !== "shell" && id !== "codex";
     session.classList.toggle("deck", deck);

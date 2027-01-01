@@ -31,6 +31,7 @@ PidFile "$dir/sshd.pid"
 AuthorizedKeysFile .pollux/authorized_keys
 AllowUsers $user
 AuthenticationMethods publickey
+ExposeAuthInfo yes
 PubkeyAcceptedAlgorithms sk-ecdsa-sha2-nistp256@openssh.com,webauthn-sk-ecdsa-sha2-nistp256@openssh.com
 PasswordAuthentication no
 KbdInteractiveAuthentication no

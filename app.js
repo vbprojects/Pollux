@@ -44,6 +44,10 @@ const random = () =>
   crypto.getRandomValues(new Uint8Array(auth.challengeBytes));
 const status = (text) => ($("#status").textContent = text);
 const bridge = $("#bridge");
+const sshPasskey = $("#sshPasskey");
+const usingPasskey = () =>
+  credential ? !!credential.passkey : sshPasskey.checked;
+sshPasskey.onchange = render;
 const hosted =
   location.hostname.endsWith(".github.io") ||
   new URL(".", location.href).pathname !== "/";
@@ -77,16 +81,21 @@ const pairing = createPairing({
     pin.value = data.pin;
     pairingMethod = method;
     if (!credential && data.public) {
+      sshPasskey.checked = !!data.passkey;
       $("#existingPublic").value =
         "sk-ecdsa-sha2-nistp256@openssh.com " +
         data.public +
-        (data.id ? " pollux-id=" + data.id : "");
+        (data.id
+          ? " pollux-id=" + data.id
+          : data.passkey
+            ? " " + passkeyComment(data.passkey === "device")
+            : "");
     }
     dispatch("edit");
     render();
     status("Desktop pinned in this tab. Encrypt & save to remember it.");
     if (data.public && !credential)
-      status("OpenSSH public key loaded. Choose Use existing Titan.");
+      status("OpenSSH public key loaded. Verify with your SSH credential.");
     if (next === "connect") form.requestSubmit();
     if (next === "save") $("#save").click();
   },
@@ -150,7 +159,7 @@ function showSettings() {
     ? "Encrypted with WebAuthn"
     : credential
       ? state.storage
-      : "Register a security key to save your connection.";
+      : "Register an SSH credential to save your connection.";
   $("#settingsSave").textContent = $("#save").textContent;
   $("#settingNotice").textContent = "";
   for (const [id, show] of Object.entries({
@@ -221,9 +230,18 @@ function resetIdle() {
 
 function render() {
   state.render($);
+  const passkey = usingPasskey();
+  $("#sshChoice").hidden = !!credential;
+  sshPasskey.disabled = !can("editing");
+  $("#hardwareOptions").hidden = passkey;
+  $("#syncNotice").hidden = !passkey;
+  $("#sshType").textContent = passkey ? "Device passkey" : "Security key";
+  if (passkey && !credential) $("#register").textContent = "Set up passkey";
   $("#connectLabel").textContent = credential
     ? "Connect"
-    : "Use existing Titan";
+    : passkey
+      ? "Use existing passkey"
+      : "Use existing Titan";
   $("#openSSH").hidden = !!credential;
   $("#existingPublic").disabled = $("#discoverableOnly").disabled =
     !can("editing");
@@ -231,6 +249,12 @@ function render() {
   if (credential?.resident) $("#label").textContent = "Discoverable · FIDO2";
   if (credential?.resident === false)
     $("#label").textContent = "Registered · FIDO2";
+  if (passkey)
+    $("#label").textContent = credential?.key
+      ? credential.key.startsWith(auth.deviceLine)
+        ? "Device-bound"
+        : "Sync eligible"
+      : "Pollux SSH · WebAuthn";
   trustUI();
   const old = usesTitan(saved);
   $("#unlock").textContent = old
@@ -280,6 +304,8 @@ function importedKey() {
   const line = publicLine(point);
   if (line !== auth.residentLine + match[1] + " pollux@" + rpId)
     throw Error("Use the public key registered for " + rpId + ".");
+  if (/ pollux-(device|passkey)@/.test(input) && !usingPasskey())
+    throw Error("Select the device passkey option for this public line.");
   if (input.includes("pollux-id=")) {
     const hint = input.match(/\s+pollux-id=(\S+)$/);
     return withCredentialId(line, hint?.[1] ?? "");
@@ -287,7 +313,17 @@ function importedKey() {
   return { resident: true, key: line };
 }
 
-function checkHardware(result) {
+function checkAuthenticator(result, passkey, flags) {
+  if ((flags & 5) !== 5 || (flags & 24) === 16)
+    throw Error("User verification is required for SSH.");
+  if (passkey) {
+    if (result.authenticatorAttachment === "cross-platform")
+      throw Error("Choose the Pollux SSH passkey on this device.");
+    return;
+  }
+  if (flags & 24)
+    throw Error("Choose a physical security key or switch to device passkey.");
+
   if (result.authenticatorAttachment === "platform")
     throw Error("Choose Security Key and select Pollux SSH on your Titan.");
 }
@@ -296,7 +332,9 @@ async function enroll(signal) {
   if (!window.PublicKeyCredential)
     throw Error("WebAuthn needs HTTPS or localhost.");
   const selection = { ...auth.registration.authenticatorSelection };
-  if ($("#discoverableOnly").checked) {
+  const passkey = usingPasskey();
+  if (passkey) selection.authenticatorAttachment = "platform";
+  if (passkey || $("#discoverableOnly").checked) {
     selection.residentKey = "required";
     selection.requireResidentKey = true;
   }
@@ -304,6 +342,7 @@ async function enroll(signal) {
     signal,
     publicKey: {
       ...auth.registration,
+      ...(passkey ? { hints: ["client-device"] } : {}),
       authenticatorSelection: selection,
       timeout: auth.timeout,
       rp: { id: rpId, name: "Pollux" },
@@ -311,10 +350,8 @@ async function enroll(signal) {
       challenge: random(),
     },
   });
-  checkHardware(result);
   const flags = new Uint8Array(result.response.getAuthenticatorData())[32];
-  if ((flags & 5) !== 5 || flags & 24)
-    throw Error("Choose a PIN-protected physical security key for Pollux SSH.");
+  checkAuthenticator(result, passkey, flags);
   const pub = await crypto.subtle.importKey(
     "spki",
     result.response.getPublicKey(),
@@ -325,10 +362,32 @@ async function enroll(signal) {
   const point = new Uint8Array(await crypto.subtle.exportKey("raw", pub));
   const id = base64(result.rawId),
     key = publicLine(point);
+  if (passkey)
+    return {
+      id,
+      key: passkeyLine(key, (flags & 8) === 0),
+      resident: true,
+      passkey: true,
+    };
   // If the browser omits credProps, preserve the ID for recovery as well.
   return result.getClientExtensionResults().credProps?.rk === true
     ? { id, key, resident: true }
     : withCredentialId(key, id);
+}
+
+function passkeyComment(bound) {
+  return (bound ? "pollux-device@" : "pollux-passkey@") + rpId;
+}
+
+function passkeyLine(line, bound) {
+  if (!line) return "";
+  const blob = line.slice(auth.residentLine.length).split(" ")[0];
+  return (
+    (bound ? auth.deviceLine : auth.syncedLine) +
+    blob +
+    " " +
+    passkeyComment(bound)
+  );
 }
 
 async function sign(value, signal) {
@@ -337,10 +396,11 @@ async function sign(value, signal) {
   // discoverable credentials on older hosts or when explicitly selected.
   const ids = selected.id
     ? [selected.id]
-    : request.discoverableOnly
+    : selected.passkey || request.discoverableOnly
       ? []
       : (value.ids ?? []);
-  const requireHardwareUV =
+  const requireUV =
+    selected.passkey ||
     !selected.key ||
     selected.resident ||
     selected.key.startsWith(auth.residentLine);
@@ -349,32 +409,34 @@ async function sign(value, signal) {
     publicKey: {
       rpId,
       challenge: bytes(value.challenge ?? value),
-      hints: ["security-key"],
+      hints: selected.passkey ? ["client-device"] : ["security-key"],
       ...(ids.length
         ? {
             allowCredentials: ids.map((id) => ({
               type: "public-key",
               id: bytes(id),
+              ...(selected.passkey ? { transports: ["internal"] } : {}),
             })),
           }
         : {}),
-      userVerification: requireHardwareUV ? "required" : auth.verification,
+      userVerification: requireUV ? "required" : auth.verification,
       timeout: auth.timeout,
     },
   });
   const r = result.response;
-  if (requireHardwareUV) {
-    checkHardware(result);
-    const flags = new Uint8Array(r.authenticatorData)[32];
+  if (requireUV) {
+    checkAuthenticator(
+      result,
+      selected.passkey,
+      new Uint8Array(r.authenticatorData)[32],
+    );
     if (
-      (flags & 5) !== 5 ||
-      flags & 24 ||
-      (ids.length
+      ids.length
         ? !ids.includes(base64(result.rawId))
-        : !r.userHandle?.byteLength)
+        : !r.userHandle?.byteLength
     )
       throw Error(
-        "Select the Pollux SSH credential on your Titan and verify with its PIN.",
+        "Select the Pollux SSH credential registered for this desktop.",
       );
   }
   if (!selected.id && ids.length) selected.resident = false;
@@ -429,7 +491,21 @@ function profile() {
 }
 function launch(epoch) {
   request = profile();
-  request.credential ??= importedKey();
+  if (!request.credential) {
+    const imported = importedKey();
+    if (usingPasskey()) {
+      if (imported.id)
+        throw Error(
+          "Choose the passkey public line, not a Titan credential ID.",
+        );
+      imported.passkey = true;
+      const bound = $("#existingPublic")
+        .value.trim()
+        .endsWith(" " + passkeyComment(true));
+      imported.key = passkeyLine(imported.key, bound);
+    }
+    request.credential = imported;
+  }
   request.discoverableOnly = $("#discoverableOnly").checked;
   const { rows, cols, ...options } = config.terminal;
   term = new Terminal({
@@ -516,6 +592,7 @@ async function dispatch(event, value, source = state.epoch) {
       case "forget":
         cleanup();
         credential = null;
+        sshPasskey.checked = false;
         manualLocked = false;
         pairingMethod = "manual";
         $("#existingPublic").value = "";
@@ -681,6 +758,17 @@ async function dispatch(event, value, source = state.epoch) {
       return;
     }
     if (
+      usingPasskey() &&
+      ["enroll", "sign"].includes(name) &&
+      ["ConstraintError", "NotSupportedError", "NotAllowedError"].includes(
+        e.name,
+      )
+    )
+      return done(
+        "failure",
+        "Verify with your device screen lock and select Pollux SSH on the same hostname. Check that passkeys are enabled.",
+      );
+    if (
       name === "enroll" &&
       ["ConstraintError", "NotSupportedError"].includes(e.name)
     )
@@ -822,3 +910,13 @@ try {
 } catch {
   dispatch("unavailable");
 }
+
+function reviewPairingLink() {
+  try {
+    pairing.openLink();
+  } catch (error) {
+    status(error.message);
+  }
+}
+window.addEventListener("hashchange", reviewPairingLink);
+reviewPairingLink();

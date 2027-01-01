@@ -1,3 +1,4 @@
+import jsQR from "jsqr";
 import { chromium } from "playwright";
 import {
   symlinkSync,
@@ -28,7 +29,9 @@ try {
   const tmux = run("which", "tmux").trim();
   run("go", "build", "-o", dir + "/helper", "./apps");
   for (const [name, script] of Object.entries({
-    "pollux-apps": 'export HOME="' + dir + '"\nexec "' + dir + '/helper"',
+    "pollux-apps": `export HOME="${dir}"
+if [ "$1" = check-auth ]; then cat "$SSH_USER_AUTH" > "$HOME/auth-info"; fi
+exec "$HOME/helper" "$@"`,
     "nvidia-smi": "echo '0, <img src=x>, 21, 256, 4096, 42'",
     tailscale: `echo '{"BackendState":"Running","Self":{"HostName":"desktop"},"Peer":{"key":{"HostName":"phone","Online":true}}}'`,
   }))
@@ -62,6 +65,7 @@ HostKey ${dir}/host
 PidFile ${dir}/pid
 AuthorizedKeysFile ${dir}/authorized_keys
 AuthenticationMethods publickey
+ExposeAuthInfo yes
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 DisableForwarding yes
@@ -147,6 +151,42 @@ LogLevel VERBOSE
     pin,
   ).trim();
   try {
+    // Simulate opening the actual generated PNG with a phone camera.
+    const pixels = await page.evaluate(
+      async (bytes) => {
+        const bitmap = await createImageBitmap(
+          new Blob([new Uint8Array(bytes)]),
+        );
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = bitmap.width;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(bitmap, 0, 0);
+        const data = ctx.getImageData(0, 0, bitmap.width, bitmap.height).data;
+        return Array.from(data.filter((_, i) => i % 4 === 0));
+      },
+      [...readFileSync(qr)],
+    );
+    const size = Math.sqrt(pixels.length);
+    const link = jsQR(
+      Uint8ClampedArray.from(pixels.flatMap((x) => [x, x, x, 255])),
+      size,
+      size,
+    ).data;
+    assert.ok(link.startsWith("http://localhost:8791/#pollux-v1="));
+    if (native) {
+      const camera = await browser.newPage();
+      await camera.goto(link);
+      await camera.waitForSelector("#trust", { timeout: 6500 });
+      assert.equal(camera.url(), env.ORIGIN + "/");
+      assert.equal(await camera.innerText("#trustPin"), pin);
+      assert.equal(await camera.inputValue("#pin"), "");
+      await camera.click("#trust");
+      assert.equal(await camera.inputValue("#pin"), pin);
+      await camera.close();
+      console.log(
+        "Camera link opened the PWA and required fingerprint confirmation",
+      );
+    }
     // Exercise the live decoder with a camera stream from the desktop PNG.
     await page.evaluate(
       async (bytes) => {
@@ -326,6 +366,28 @@ LogLevel VERBOSE
   assert.equal(await connect(), "");
   await page.waitForSelector("#app-shell");
   await shot("launcher");
+  await page.click("#marketplace");
+  await shot("marketplace");
+  const findApp = page.getByRole("searchbox", { name: "Search apps" });
+  await findApp.fill("GPU");
+  assert.equal(await page.locator(".catalogRow:visible").count(), 1);
+  await page.getByRole("button", { name: "Remove NVIDIA" }).click();
+  await findApp.fill("missing app");
+  await page.getByText("No matching apps").waitFor();
+  await page.click("#home");
+  assert.equal(await page.locator("#app-gpu").count(), 0);
+  await page.click("#detach");
+  await connect();
+  await page.waitForSelector("#marketplace");
+  assert.equal(await page.locator("#app-gpu").count(), 0);
+  await page.click("#marketplace");
+  await page.getByRole("button", { name: "Add NVIDIA" }).click();
+  await page.getByRole("button", { name: "Remove Shell" }).click();
+  await page.getByRole("button", { name: "Restore all" }).click();
+  await page.click("#home");
+  await page.waitForSelector("#app-shell");
+  await page.waitForSelector("#app-gpu");
+  console.log("Marketplace search, removal, reconnect, add and restore passed");
   if (process.env.POLLUX_TEST_NVIM) {
     await page.click("#app-neovim");
     const nv = page.locator(".nv");
@@ -659,7 +721,7 @@ exec /bin/sh "$@"
   await page.waitForSelector("#register");
   assert.equal(await page.evaluate(() => localStorage.length), 0);
   await cd.send("WebAuthn.removeVirtualAuthenticator", device);
-  await platform(false);
+  const noPrf = await platform(false);
   await cd.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
   const external = await cd.send("WebAuthn.addVirtualAuthenticator", {
     options: {
@@ -724,6 +786,108 @@ exec /bin/sh "$@"
     nonResident.credentialId,
   ]);
   console.log("Non-discoverable FIDO2 fallback and fresh OpenSSH login passed");
+  await page.click("#detach");
+  await page.reload();
+  await page.fill("#user", userInfo().username);
+  await page.fill("#pin", pin);
+  await cd.send("WebAuthn.removeVirtualAuthenticator", noPrf);
+  await cd.send("WebAuthn.removeVirtualAuthenticator", external);
+  const phone = await cd.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      ctap2Version: "ctap2_1",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      hasPrf: true,
+      defaultBackupEligibility: true,
+      defaultBackupState: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  await page.check("#sshPasskey");
+  assert.equal(await page.innerText("#register"), "Set up passkey");
+  await page.click("#register");
+  await page.waitForSelector("#pub");
+  const phoneLine = await page.inputValue("#pub");
+  assert.match(phoneLine, /,verify-required sk-ecdsa/);
+  assert.match(phoneLine, / pollux-passkey@localhost$/);
+  const [phoneKey] = (await cd.send("WebAuthn.getCredentials", phone))
+    .credentials;
+  assert.equal(phoneKey.userName, "Pollux SSH");
+  assert.ok(
+    phoneKey.isResidentCredential &&
+      phoneKey.backupState &&
+      phoneKey.backupEligibility,
+  );
+  assert.match(phoneLine, /pollux-apps check-auth synced/);
+  const policy = (value) =>
+    execFileSync(dir + "/helper", ["auth-policy", value], {
+      env: { ...env, HOME: dir },
+      encoding: "utf8",
+    });
+  assert.match(policy("show"), /hardware-only/);
+  writeFileSync(dir + "/authorized_keys", phoneLine + "\n");
+  for (const mode of ["hardware-only", "device-bound"]) {
+    assert.equal(policy(mode).trim(), "Pollux SSH policy: " + mode);
+    await page.click("#connect");
+    await page
+      .locator("#status")
+      .filter({ hasText: "Desktop policy blocked" })
+      .waitFor();
+    await page.waitForSelector("#connect:enabled");
+  }
+  const checkKey = () =>
+    execFileSync(dir + "/helper", ["check-ssh-key", dir + "/authorized_keys"], {
+      env: { ...env, HOME: dir },
+      input: readFileSync(dir + "/auth-info"),
+      stdio: ["pipe", "ignore", "pipe"],
+    });
+  assert.throws(checkKey, /blocked/);
+  assert.match(policy("synced"), /synced/);
+  checkKey();
+  console.log(
+    "Host blocked synced credentials under hardware-only and device-bound",
+  );
+  await page.click("#connect");
+  await page.waitForSelector("#app-shell");
+  await page.click("#detach");
+  await page.reload();
+  const phoneQR = run(
+    dir + "/helper",
+    "pair",
+    "localhost",
+    userInfo().username,
+    pin,
+    "localhost",
+    dir + "/authorized_keys",
+  ).trim();
+  try {
+    await page.click("#pair");
+    await page.setInputFiles("#qrFile", phoneQR);
+    await page.click("#trust");
+    assert.ok(await page.isChecked("#sshPasskey"));
+    await page.click("#connect");
+    await page.waitForSelector("#app-shell");
+    console.log(
+      "Synced platform passkey enrollment and fresh OpenSSH QR login passed",
+    );
+    await page.click("#detach");
+    const phoneVault = await save();
+    assert.ok(phoneVault, await page.innerText("#status"));
+    assert.notEqual(phoneVault.id, phoneKey.credentialId);
+    assert.equal((await ids(phone.authenticatorId)).length, 2);
+    await page.reload();
+    await page.click("#unlock");
+    await page.waitForSelector("#connect");
+    assert.equal(await page.innerText("#sshType"), "Device passkey");
+    assert.equal(await connect(), "");
+    await page.waitForSelector("#app-shell");
+    console.log("Device SSH and profile passkeys stayed separate after unlock");
+  } finally {
+    rmSync(phoneQR, { force: true });
+  }
 } finally {
   await browser?.close();
   daemon?.kill();

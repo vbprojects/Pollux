@@ -1,6 +1,7 @@
 # Run as the interactive Windows user. No Windows service is installed.
 [CmdletBinding()]
 param(
+    [ValidateSet('show','hardware-only','device-bound','synced')][string]$AuthPolicy,
     [switch]$SetFunnelPin, [switch]$ClearFunnelPin,
     [switch]$EnableAutoUpdate, [switch]$DisableAutoUpdate,
     [switch]$CheckForUpdates, [switch]$UpdateNow,
@@ -14,6 +15,7 @@ param(
     [switch]$AtSignIn, [switch]$Pages
 )
 $ErrorActionPreference = 'Stop'
+if ($PSBoundParameters.ContainsKey('AuthPolicy') -and $PSBoundParameters.Count -ne 1) { throw 'Set the SSH policy separately.' }
 if ($SshPort -eq 8791) { throw 'Port 8791 is reserved for the bridge.' }
 if ($EnableFunnelStartup -or $DisableFunnelStartup -or $AtSignIn) {
     $startup = Join-Path ([Environment]::GetFolderPath('Startup')) 'Pollux Funnel.lnk'
@@ -57,6 +59,12 @@ $active = Read-Marker 'active'
 if ($active -and (Read-Version $active) -gt (Read-Version $installed)) {
     $installed = $active
     $previous = Join-Path $cache $active
+}
+if ($AuthPolicy) {
+    $exe = Join-Path $previous 'pollux-apps.exe'
+    & $exe auth-policy ($AuthPolicy.ToLowerInvariant())
+    if ($LASTEXITCODE -ne 0) { throw 'Unable to read or set the SSH policy.' }
+    return
 }
 if ($SetFunnelPin -or $ClearFunnelPin) {
     $exe = Join-Path $previous 'pollux-apps.exe'

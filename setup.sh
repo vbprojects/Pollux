@@ -8,7 +8,9 @@ usage() {
   cat <<'HELP'
 Usage: bash setup.sh [--deps] [--enable-ssh] [--start] [connection options]
        bash setup.sh --check
+       bash setup.sh --auth-policy show|hardware-only|device-bound|synced
 
+  --auth-policy  Read or set the installed host SSH credential policy. Default hardware-only.
   --apps-only    Install the bundled WSL app helper for a Windows bridge
   --deps         Install tmux, Neovim, runtime dependencies and Codex CLI
                  with apt + a pinned CLI on Ubuntu or Homebrew on macOS.
@@ -33,6 +35,11 @@ pair=0 apps_only=0 deps=0 enable=0 start=0 check=0 pages=0 mode=keep
 host= ui= port=22
 if [[ -f "$base/connection" ]]; then
   { IFS= read -r host && IFS= read -r ui && IFS= read -r port; } < "$base/connection" || die "Invalid $base/connection"
+fi
+if [[ ${1:-} == --auth-policy ]]; then
+  [[ $# == 2 ]] || die "Run --auth-policy separately with show, hardware-only, device-bound or synced"
+  [[ -x $bin/pollux-apps ]] || die "Install the latest Pollux helper first"
+  exec "$bin/pollux-apps" auth-policy "$2"
 fi
 while (($#)); do
   case $1 in
@@ -84,6 +91,7 @@ has_editor() {
 }
 diagnose() {
   local missing=0 fp
+  if [[ -x $bin/pollux-apps ]]; then "$bin/pollux-apps" auth-policy show || missing=1; fi
   if has_editor; then echo "Neovim 0.10+ available"; else warn "Missing Neovim 0.10+. Run setup with --deps for the editor."; fi
   if command -v tmux >/dev/null; then tmux -V; else warn "Missing tmux. Run setup with --deps."; missing=1; fi
   if command -v codex >/dev/null && codex app-server proxy --help >/dev/null 2>&1; then

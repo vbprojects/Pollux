@@ -89,20 +89,26 @@
               placeholder="Optional · Discover on connect"
               pattern="SHA256:[A-Za-z0-9+\/]{43}"
             />
+            <div id="sshChoice">
+              <label class="keyMode"><input id="sshPasskey" type="checkbox" autocomplete="off" /> Use an iPhone or device passkey for SSH</label>
+              <small id="syncNotice" hidden>The desktop must allow passkeys. For iCloud Keychain, choose the synced policy on the host. Choose Pollux SSH when prompted. Profile encryption uses a separate passkey.</small>
+            </div>
             <div class="row">
               <svg viewBox="0 0 24 24">
                 <path d="M13 13a6 6 0 1 0-2-2L2 20v2h5v-3h3v-3z" />
                 <circle cx="17" cy="7" r="1" />
               </svg>
               <div>
-                Security key<small id="label">Google Titan · WebAuthn</small>
+                <span id="sshType">Security key</span><small id="label">Google Titan · WebAuthn</small>
               </div>
               <button id="register" type="button">Set up Titan</button>
             </div>
             <details id="openSSH">
               <summary>Security key options &amp; OpenSSH</summary>
+              <div id="hardwareOptions">
               <label class="keyMode"><input id="discoverableOnly" type="checkbox" autocomplete="off" /> Use a discoverable credential</label>
               <small>Optional. Store a new credential on the Titan or search it directly for an existing one.</small>
+              </div>
               <label for="existingPublic">Existing Pollux public key</label>
               <textarea id="existingPublic" rows="2" maxlength="4096" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Paste the public line from authorized_keys"></textarea>
               <small>Leave blank on native Windows. For OpenSSH, scan an updated pairing QR or paste the complete public line.</small>
@@ -143,14 +149,13 @@
           <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code>
         </li>
         <li>
-          For first-time setup, choose Set up Titan. Choose Security Key and
-          enter your FIDO2 key PIN. Copy the full public line, including any pollux-id, to the file
+          Choose Set up Titan for a hardware key, or select the device passkey option and choose Set up passkey. Verify with your key PIN or device screen lock. Copy the full public line, including any pollux-id, to the file
           printed by setup. For OpenSSH, use
           <code>~/.ssh/authorized_keys</code>Keep the file private.
         </li>
         <li>
           On another device, open the same Pollux hostname, verify your
-          desktop and choose Use existing Titan. Follow your security key prompt.
+          desktop and choose Use existing Titan or Use existing passkey.
           Native Windows sends credential IDs automatically. For OpenSSH, scan a new pairing QR or paste the complete public line under Security key options &amp; OpenSSH.
           Older browser-bound credentials need one new setup.
         </li>

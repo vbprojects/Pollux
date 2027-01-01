@@ -4,20 +4,41 @@ const fingerprint = /^SHA256:[a-zA-Z0-9+/]{43}$/;
 const hostname =
   /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
+const marker = "#pollux-v1=";
+const pagesURL = "https://vbprojects.github.io/Pollux/";
+
 export function parseCode(text) {
-  if (text.length > 2048 || !text.startsWith("pollux:v1:"))
-    throw Error("Expected a Pollux desktop QR code.");
-  let data;
+  if (text.length > 3072) throw Error("Pairing code too long.");
+  let data, base;
   try {
-    data = JSON.parse(text.slice(10));
-  } catch {}
+    if (text.startsWith("pollux:v1:")) {
+      if (text.length <= 2048) data = JSON.parse(text.slice(10));
+    } else {
+      const index = text.indexOf(marker);
+      if (index < 0) throw Error();
+      base = text.slice(0, index);
+      const encoded = text.slice(index + marker.length);
+      if (!/^[A-Za-z0-9_-]+$/.test(encoded)) throw Error();
+      const raw = atob(encoded.replaceAll("-", "+").replaceAll("_", "/"));
+      if (raw.length > 2038) throw Error();
+      data = JSON.parse(
+        new TextDecoder("utf-8", { fatal: true }).decode(
+          Uint8Array.from(raw, (c) => c.charCodeAt(0)),
+        ),
+      );
+    }
+  } catch {
+    throw Error("Expected a Pollux desktop QR code.");
+  }
   if (
     !data ||
     ![
       "host,pin,user",
       "host,pin,public,user",
       "host,id,pin,public,user",
+      "host,passkey,pin,public,user",
     ].includes(Object.keys(data).sort().join()) ||
+    ("passkey" in Object(data) && !["1", "device"].includes(data.passkey)) ||
     ("id" in Object(data) &&
       (typeof data.id !== "string" ||
         !/^[A-Za-z0-9+/]{1,1364}={0,2}$/.test(data.id))) ||
@@ -35,6 +56,14 @@ export function parseCode(text) {
     /[\p{Cc}\p{Cf}]/u.test(data.user)
   )
     throw Error("Invalid Pollux pairing details.");
+  if (base !== undefined) {
+    const expected =
+      data.host === "localhost"
+        ? "http://localhost:8791/"
+        : "https://" + data.host + "/";
+    if (base !== expected && !(base === pagesURL && data.host !== "localhost"))
+      throw Error("Pairing link does not match this desktop.");
+  }
   return data;
 }
 
@@ -230,5 +259,15 @@ export function createPairing({ hosted, editable, endpoint, accept }) {
       bitmap?.close();
     }
   };
-  return { start, discover, cancel };
+  function openLink() {
+    if (!location.hash.startsWith(marker)) return;
+    const link = location.href;
+    history.replaceState(
+      history.state,
+      "",
+      location.pathname + location.search,
+    );
+    if (editable()) scanned(link);
+  }
+  return { start, discover, cancel, openLink };
 }

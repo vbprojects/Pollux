@@ -106,6 +106,16 @@ try {
     }
     await page.click("#connect");
     await page.waitForSelector("#app-shell");
+    if (!i) {
+      await page.click("#marketplace");
+      await page.getByRole("button", { name: "Remove Updates" }).click();
+      await page.click("#home");
+      assert.equal(await page.locator("#app-updates").count(), 0);
+      await page.click("#marketplace");
+      await page.getByRole("button", { name: "Add Updates" }).click();
+      await page.click("#home");
+      await page.waitForSelector("#app-updates");
+    }
     const { credentials } = await dev.send("WebAuthn.getCredentials", {
       authenticatorId,
     });
@@ -274,6 +284,63 @@ function Get-Download($URL,$Path,$Limit) {
   assert.ok(reused.signCount >= 2);
   console.log(
     "Fresh Windows SSH sign-in and reconnect reused the server-provided non-resident credential ID",
+  );
+  const policy = (mode) =>
+    execFileSync(
+      "pwsh",
+      [
+        "-NoProfile",
+        "-File",
+        "./native/Pollux/Pollux.ps1",
+        "-AuthPolicy",
+        mode,
+      ],
+      { encoding: "utf8" },
+    );
+  assert.match(policy("show"), /hardware-only/);
+  // Leave the Titan authorized while using a synced device passkey.
+  await dev.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
+  const phone = await dev.send("WebAuthn.addVirtualAuthenticator", {
+    options: {
+      protocol: "ctap2",
+      ctap2Version: "ctap2_1",
+      transport: "internal",
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      defaultBackupEligibility: true,
+      defaultBackupState: true,
+      automaticPresenceSimulation: true,
+    },
+  });
+  await page.reload();
+  await page.fill("#user", user);
+  await page.fill("#pin", pin);
+  await page.check("#sshPasskey");
+  await page.click("#register");
+  await page.waitForSelector("#pub");
+  const line = await page.inputValue("#pub");
+  assert.match(line, / pollux-passkey@localhost$/);
+  writeFileSync(keys, hinted + "\n" + line + "\n");
+  await page.reload();
+  await page.fill("#user", user);
+  await page.fill("#pin", pin);
+  await page.check("#sshPasskey");
+  await page.click("#connect");
+  await page.waitForSelector("#connect:enabled");
+  assert.ok(
+    (await dev.send("WebAuthn.getCredentials", phone)).credentials[0]
+      .signCount > 0,
+  );
+  assert.ok(await page.isHidden("#app-shell"));
+  assert.match(policy("synced"), /synced/);
+  await page.click("#connect");
+  await page.waitForSelector("#app-shell");
+  const [key] = (await dev.send("WebAuthn.getCredentials", phone)).credentials;
+  assert.ok(key.isResidentCredential && key.backupState && key.signCount > 0);
+  assert.match(policy("hardware-only"), /hardware-only/);
+  console.log(
+    "Windows enforced the hardware default and accepted the authorized synced passkey after opt-in",
   );
 } catch (e) {
   if (page) console.error((await page.locator("body").innerText()).slice(-900));

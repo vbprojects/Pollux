@@ -58,7 +58,7 @@ async function createPasskey(signal) {
     throw Error("Choose a passkey on this device.");
   if (credential.getClientExtensionResults().prf?.enabled === false)
     throw Error(
-      "This passkey provider does not support PRF. You can still connect with your Titan.",
+      "This passkey provider does not support PRF. You can still connect without saving.",
     );
   return encode(credential.rawId);
 }

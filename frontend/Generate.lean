@@ -16,12 +16,12 @@ def profileLabel : Profile → String
   | .empty => ""
 
 def message : Cmd → String
-  | .enroll => "Insert or tap your Titan security key."
+  | .enroll => "Verify your new SSH credential."
   | .registered => "Copy the full line to authorized_keys on your desktop, then connect."
   | .openVault | .protect => "Verify with your device passkey."
   | .saved => "Profile encrypted. Use Lock when you step away."
   | .launch => "Checking desktop identity…"
-  | .sign => "Desktop verified. Touch your Titan to sign in."
+  | .sign => "Desktop verified. Verify your SSH credential."
   | .block => "Cannot read this browser’s storage. Check site permissions or forget the local profile in Setup guide."
   | _ => ""
 
@@ -60,6 +60,15 @@ def preAppsLine := socketLine.replace "case $SSH_ORIGINAL_COMMAND" "export PATH=
 def appsCommand := "relay-apps"
 def keyLine := preAppsLine.replace "in relay-codex)" ("in " ++ appsCommand ++ ") exec pollux-apps ;; relay-codex)")
 
+-- OpenSSH authenticates the installed key before executing its fixed command.
+-- Apply the host policy to every session channel, including the app helpers.
+def verifiedLine (line : String) :=
+  line.replace (" " ++ sshType ++ " ") (",verify-required " ++ sshType ++ " ")
+
+def guardedLine (policy : String) :=
+  verifiedLine (keyLine.replace "case $SSH_ORIGINAL_COMMAND"
+    ("pollux-apps check-auth " ++ policy ++ " || exit 77; case $SSH_ORIGINAL_COMMAND"))
+
 def config : Json := json% {
   bindings: $(bindings.map Binding.json), scene: $(Landscape.scene),
   phases: $(labels Phase.ofNat Phase.online.ctorIdx),
@@ -94,7 +103,8 @@ def config : Json := json% {
         residentKey:"discouraged",requireResidentKey:false,userVerification:"required"}
     },
     algorithm:{name:"ECDSA",namedCurve:"P-256"},
-    residentLine: $(keyLine.replace (" " ++ sshType ++ " ") (",verify-required " ++ sshType ++ " ")),
+    residentLine: $(verifiedLine keyLine),
+    deviceLine: $(guardedLine "device-bound"), syncedLine: $(guardedLine "synced"),
     keyHeader: $(sshHeader.toList.map UInt8.toNat), keyLine: $keyLine, legacyLine: $legacyLine, stdioLine: $stdioLine, socketLine: $socketLine, preAppsLine: $preAppsLine
   },
   terminal: {rows:24,cols:80,cursorBlink:true,theme:{background:"#121c24",cursor:"#a7ec99",green:"#72d8af",black:"#202f37",yellow:"#ffd08b",blue:"#91baff",magenta:"#c7a6ff"}}

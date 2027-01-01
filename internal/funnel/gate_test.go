@@ -41,13 +41,18 @@ func TestLoginOrigin(t *testing.T) {
 	if page.Header().Get("Referrer-Policy") != "same-origin" {
 		t.Fatal("login form must retain its same-origin POST origin")
 	}
-	for _, origin := range []string{"null", "", "https://other.example"} {
-		if request(g, "/access", "code="+g.code, ip, origin, "").Code != 403 {
-			t.Fatal("accepted invalid origin", origin)
-		}
+	if strings.Contains(page.Body.String(), "action=") {
+		t.Fatal("login must retain the current document fragment")
 	}
-	if request(g, "/access", "code="+g.code, ip, "https://"+site, "").Code != http.StatusSeeOther {
-		t.Fatal("rejected same-origin login")
+	for _, path := range []string{"/", "/access"} {
+		for _, origin := range []string{"null", "", "https://other.example"} {
+			if request(g, path, "code="+g.code, ip, origin, "").Code != 403 {
+				t.Fatal("accepted invalid origin", origin)
+			}
+		}
+		if request(g, path, "code="+g.code, ip, "https://"+site, "").Code != http.StatusSeeOther {
+			t.Fatal("rejected same-origin login")
+		}
 	}
 }
 

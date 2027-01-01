@@ -17,9 +17,12 @@ import (
 )
 
 const cookie = "__Host-PolluxAccess"
+
+// Submit to the current document so the browser retains the pairing fragment
+// across the 303 redirect. The fragment never reaches the access gate.
 const login = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Pollux access</title><style>body{background:linear-gradient(130deg,#23464b,#161f29);color:#edf6f8;font:16px system-ui;margin:0;display:grid;min-height:100dvh;place-items:center}form{max-width:24rem;margin:1rem;padding:1.6rem;background:#14232da8;border:1px solid #def4ff36;border-radius:22px}input,button{display:block;box-sizing:border-box;width:100%;padding:.9rem;border-radius:12px;border:1px solid #def4ff36;background:#121c24;color:inherit;font:inherit;margin:.6rem 0 1rem}button{background:#b0f599;color:#122418;font-weight:600}p{color:#b5cbd4}</style>
-<form method="post" action="/access" autocomplete="off"><h1>Pollux</h1><p>Enter the current access code from the Windows console. You will still need your security key to sign in.</p>
+<form method="post" autocomplete="off"><h1>Pollux</h1><p>Enter the current access code from the Windows console. You will still need your security key to sign in.</p>
 <label>Desktop access code<input name="code" type="password" required maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false"></label><button>Continue</button></form></html>`
 
 type client struct {
@@ -122,7 +125,7 @@ func (g *gate) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	c, _ := r.Cookie(cookie)
 	authorized := c != nil && subtle.ConstantTimeCompare([]byte(c.Value), []byte(g.session)) == 1
 	socket := r.URL.Path == "/ssh"
-	submit := r.Method == "POST" && r.RequestURI == "/access"
+	submit := r.Method == "POST" && (r.RequestURI == "/" || r.RequestURI == "/access")
 	accepted := false
 	if submit && origin && r.Header.Get("Content-Type") == "application/x-www-form-urlencoded" {
 		r.Body = http.MaxBytesReader(w, r.Body, 256)

@@ -154,7 +154,7 @@ func run(m js.Value) error {
 	conn.SetDeadline(time.Now().Add(100 * time.Second))
 	c, ch, req, err := ssh.NewClientConn(conn, "desktop:22", config)
 	if err != nil && key == nil && strings.Contains(err.Error(), "unable to authenticate") {
-		return errors.New("Titan sign-in failed. Check the authorized key and Windows host version. For OpenSSH, paste the public key under OpenSSH below.")
+		return errors.New("SSH sign-in failed. Check the desktop policy and authorized key. For OpenSSH, supply the public key under OpenSSH.")
 	}
 	if err != nil {
 		return err
@@ -191,6 +191,10 @@ func run(m js.Value) error {
 	for {
 		select {
 		case err := <-done:
+			var exit *ssh.ExitError
+			if errors.As(err, &exit) && exit.ExitStatus() == 77 {
+				return errors.New("Desktop policy blocked this SSH credential. Check the host setting and installed Pollux helper.")
+			}
 			return err
 		case msg := <-messages:
 			switch msg.Get("kind").String() {

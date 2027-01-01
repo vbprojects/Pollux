@@ -83,7 +83,8 @@ $state = Join-Path $tools 'Windows'
 $helper = Join-Path $PSScriptRoot 'pollux-apps.exe'
 function Show-PolluxPairing {
     $address = if ($PrivateHost) { $PrivateHost.ToLowerInvariant() } else { 'localhost' }
-    $image = & $helper qr $address
+    $command = if ($Pages) { 'qr-pages' } else { 'qr' }
+    $image = & $helper $command $address
     if ($LASTEXITCODE -ne 0) { throw 'Unable to create QR. Run -Install first.' }
     Write-Host "Public pairing image: $image"
     if (!$QrFileOnly) {

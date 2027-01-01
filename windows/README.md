@@ -2,6 +2,10 @@
 
 Extract the entire ZIP to a user-owned Windows folder. Open regular PowerShell there. The scripts and executables are unsigned. Review the scripts before use and unblock the reviewed files in Properties if your policy allows. Keep the folder intact. Both modes use the native Windows bridge and the same browser PWA.
 
+## SSH credential policy
+
+The default is `hardware-only`. Use `.\pollux-apps.exe auth-policy show` in the compatibility package for Cygwin or `bash setup.sh --auth-policy show` inside WSL. Replace `show` with `device-bound` to also allow non-backup-eligible platform credentials, or `synced` to include iCloud passkeys. Reinstall the Cygwin setup to update its sshd configuration and session script. Cygwin checks the key reported by sshd against the enrollment label in the installed authorized key line. Keep the complete line. Only authorize credentials you trust.
+
 ## Windows with Cygwin (no WSL)
 
 Windows runs the bridge, Codex and the app helper. Cygwin supplies OpenSSH, Bash and tmux. No VM, Windows OpenSSH service, Node or administrator privileges are required. Use a regular Windows account with a simple Cygwin username and a local NTFS profile.

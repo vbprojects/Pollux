@@ -37,14 +37,18 @@ type window struct {
 func main() {
 	if len(os.Args) > 1 {
 		var err error
-		if (len(os.Args) == 5 || len(os.Args) == 7) && os.Args[1] == "pair" {
+		if len(os.Args) == 3 && os.Args[1] == "check-ssh-key" {
+			err = checkSSHKey(os.Args[2], os.Stdin)
+		} else if os.Args[1] == "auth-policy" || os.Args[1] == "check-auth" {
+			err = authPolicyCommand(os.Args[1:])
+		} else if (len(os.Args) == 5 || len(os.Args) == 7) && os.Args[1] == "pair" {
 			var public pairingCredential
 			if len(os.Args) == 7 {
 				if data, readErr := os.ReadFile(os.Args[6]); readErr == nil {
 					public = pairingKey(data, os.Args[5])
 				}
 			}
-			err = pair(os.Args[2], os.Args[3], os.Args[4], public)
+			err = pair(os.Args[2], os.Args[3], os.Args[4], public, len(os.Args) == 7 && os.Args[5] == "vbprojects.github.io")
 		} else {
 			err = serveHost(os.Args[1:])
 		}

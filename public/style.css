@@ -781,6 +781,7 @@ nav {
   white-space: normal;
   text-align: left;
 }
+#session .catalogRow svg,
 #session .appGrid svg {
   width: 36px;
   height: 36px;
@@ -1218,4 +1219,50 @@ option {
   .nvBar, .nvInfo { padding-block: 2px; }
   #session .nv button { height: 35px; }
   .nvMotion { padding-top: 0; }
+}
+
+.launcherHead {
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+#session #marketplace {
+  background: var(--tint);
+  border-color: var(--rim);
+  color: var(--accent);
+}
+.marketplace > p {
+  margin: 10px 0 15px;
+}
+.marketplace input {
+  min-height: 46px;
+  color: var(--ink);
+}
+.catalog {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+.catalogRow {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  background: var(--glass);
+  border-radius: 16px;
+}
+#session .catalogRow svg {
+  margin: 0;
+}
+.catalogRow span {
+  display: block;
+}
+#session .catalogRow button {
+  min-width: 82px;
+  height: 44px;
+}
+#session .catalogRow .add {
+  color: #122418;
+  background: var(--accent);
 }

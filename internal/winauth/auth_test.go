@@ -76,6 +76,42 @@ func TestAssertion(t *testing.T) {
 			t.Fatal("bad credential hint accepted")
 		}
 	}
+	passkeys := bytes.Replace(verifiedKeys, []byte("relay@localhost"), []byte("pollux-passkey@localhost"), 1)
+	for _, flags := range []byte{5, 13, 29} {
+		assertion := sign(flags, false)
+		for _, answer := range []string{assertion, withoutKey(assertion)} {
+			if Synced.Verify(answer, challenge, origin, passkeys) != nil {
+				t.Fatalf("passkey flags %d rejected", flags)
+			}
+			if flags != 5 && Verify(answer, challenge, origin, verifiedKeys) == nil {
+				t.Fatal("accepted sync without passkey authorization")
+			}
+		}
+	}
+	for _, flags := range []byte{1, 9, 17, 21, 25, 28} {
+		if Synced.Verify(sign(flags, false), challenge, origin, passkeys) == nil {
+			t.Fatalf("invalid passkey flags %d", flags)
+		}
+	}
+	deviceKeys := bytes.Replace(passkeys, []byte("pollux-passkey@"), []byte("pollux-device@"), 1)
+	for _, policy := range []Policy{HardwareOnly, DeviceBound, Synced} {
+		for _, tc := range []struct {
+			keys  []byte
+			flags byte
+			allow bool
+		}{
+			{withID, 5, true}, {withID, 13, false}, {deviceKeys, 5, policy != HardwareOnly}, {deviceKeys, 13, false},
+			{passkeys, 13, policy == Synced}, {passkeys, 29, policy == Synced}, {passkeys, 5, policy == Synced},
+			{deviceKeys, 1, false}, {passkeys, 9, false}, {bytes.Replace(passkeys, []byte("pollux-passkey@localhost"), nil, 1), 5, false},
+		} {
+			signed := sign(tc.flags, false)
+			for _, answer := range []string{signed, withoutKey(signed)} {
+				if (policy.Verify(answer, challenge, origin, tc.keys) == nil) != tc.allow {
+					t.Fatalf("%s flags=%d want allowed=%v", policy, tc.flags, tc.allow)
+				}
+			}
+		}
+	}
 	discovered := withoutKey(verified)
 	if Verify(discovered, challenge, origin, withID) != nil {
 		t.Fatal("fresh non-resident sign-in rejected")

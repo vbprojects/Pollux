@@ -143,7 +143,7 @@ func serveHost(args []string) error {
 	if (len(args) == 2 && args[0] == "funnel") || (len(args) == 1 && (args[0] == "set-pin" || args[0] == "clear-pin")) {
 		return funnelSettings(args)
 	}
-	pairing := len(args) == 2 && args[0] == "qr"
+	pairing := len(args) == 2 && (args[0] == "qr" || args[0] == "qr-pages")
 	if !pairing && (len(args) != 1 || (args[0] != "install" && args[0] != "serve")) {
 		return errors.New("expected install or serve")
 	}
@@ -166,7 +166,7 @@ func serveHost(args []string) error {
 	}
 	pin := ssh.FingerprintSHA256(host.PublicKey())
 	if pairing {
-		return pair(args[1], user, pin, pairingCredential{})
+		return pair(args[1], user, pin, pairingCredential{}, args[0] == "qr-pages")
 	}
 	fmt.Printf("Windows SSH user: %s\nHost fingerprint: %s\nPollux public keys: %s\n", user, pin, keys)
 	if install {
@@ -183,6 +183,11 @@ func serveHost(args []string) error {
 		}
 		origin = "https://" + name
 	}
+	policy, err := readPolicy()
+	if err != nil {
+		return err
+	}
+	fmt.Println("Pollux SSH policy:", policy)
 	conf := &ssh.ServerConfig{MaxAuthTries: 1, KeyboardInteractiveCallback: func(c ssh.ConnMetadata, ask ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
 		if c.User() != user {
 			return nil, errors.New("unknown account")
@@ -203,7 +208,11 @@ func serveHost(args []string) error {
 		if err != nil {
 			return nil, err
 		}
-		return nil, winauth.Verify(answers[0], challenge, origin, data)
+		policy, err := readPolicy()
+		if err != nil {
+			return nil, err
+		}
+		return nil, policy.Verify(answers[0], challenge, origin, data)
 	}}
 	conf.AddHostKey(host)
 	l, err := net.Listen("tcp4", net.JoinHostPort("127.0.0.1", os.Getenv("SSH_PORT")))

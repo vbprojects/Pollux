@@ -37,6 +37,10 @@ func eligible(k ssh.PublicKey, opts []string, rp string) bool {
 }
 
 func Verify(answer string, challenge []byte, origin string, keys []byte) error {
+	return HardwareOnly.Verify(answer, challenge, origin, keys)
+}
+
+func (policy Policy) Verify(answer string, challenge []byte, origin string, keys []byte) error {
 	var a Assertion
 	if len(answer) > 16384 || json.Unmarshal([]byte(answer), &a) != nil || len(a.Flags) != 5 || a.Flags[0]&1 == 0 || a.Flags[0]&0xc0 != 0 {
 		return denied
@@ -59,18 +63,23 @@ func Verify(answer string, challenge []byte, origin string, keys []byte) error {
 	// even when a known browser supplies the public blob. Legacy credentials
 	// still require an exact key match. Never execute commands from the file.
 	discover := len(a.Key) == 0
-	// Require user verification and reject backup-eligible/backed-up keys.
-	hardwareUV := a.Flags[0]&(4|8|16) == 4
-	if discover && !hardwareUV {
+	// Backup state (BS) is valid only for backup-eligible (BE) credentials.
+	verified := a.Flags[0]&4 != 0
+	backupEligible := a.Flags[0]&8 != 0
+	if (discover && !verified) || (!backupEligible && a.Flags[0]&16 != 0) {
 		return denied
 	}
 	for _, line := range bytes.Split(keys, []byte{'\n'}) {
-		k, _, opts, _, err := ssh.ParseAuthorizedKey(line)
+		k, comment, opts, _, err := ssh.ParseAuthorizedKey(line)
 		if err != nil || !eligible(k, opts, site.Hostname()) || (!discover && !bytes.Equal(k.Marshal(), a.Key)) {
 			continue
 		}
 		requireUV := len(opts) == 5
-		if (discover && !requireUV) || (requireUV && !hardwareUV) {
+		class, known := KeyClass(comment, site.Hostname())
+		if !known || !policy.Allows(class) || (backupEligible && class != Synced) {
+			continue
+		}
+		if ((discover || class != HardwareOnly) && !requireUV) || (requireUV && !verified) {
 			continue
 		}
 		// x/crypto verifies the RP digest, presence bit, counter and ES256

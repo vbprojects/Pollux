@@ -4,21 +4,55 @@
 
 [Standalone Windows x64 ZIP](https://github.com/vbprojects/Pollux/releases/latest/download/pollux-windows-native-x86_64.zip) · [Checksums](https://github.com/vbprojects/Pollux/releases/latest/download/SHA256SUMS) · [Windows setup](windows/standalone/README.md)
 
-Extract the ZIP and open regular PowerShell in the Pollux folder. Run `.\Pollux.ps1 -Install -Deps`, follow the printed Codex login instructions, then run `.\Pollux.ps1`. Open the printed URL and scan the startup QR using **Pair with QR code**. The embedded SSH endpoint connects to PowerShell through psmux. Setup downloads a checksum-verified copy of psmux if missing. With `-Deps`, it also installs missing Neovim and Codex tools. No Cygwin, WSL or OpenSSH service is needed.
+Extract the ZIP and open regular PowerShell in the Pollux folder. Run `.\Pollux.ps1 -Install -Deps`, follow the printed Codex login instructions, then run `.\Pollux.ps1`. Scan the startup QR with your phone camera or open the printed URL. The embedded SSH endpoint connects to PowerShell through psmux. Setup downloads a checksum-verified copy of psmux if missing. With `-Deps`, it also installs missing Neovim and Codex tools. No Cygwin, WSL or OpenSSH service is needed.
 
 The [compatibility ZIP](https://github.com/vbprojects/Pollux/releases/latest/download/pollux-windows-x86_64.zip) retains the [Cygwin and WSL backends](windows/README.md).
 
 ## Updates and Funnel PIN
 
-The standalone Windows host updates its server and bundled PWA together from stable GitHub releases. Upgrade older builds manually once. Use `.\Pollux.ps1 -SetFunnelPin` for an optional reusable access PIN and restart the host. SSH still requires your hardware key. See [automatic updates](windows/standalone/README.md#automatic-updates) and [PIN setup](windows/standalone/README.md#reusable-funnel-pin).
+The standalone Windows host updates its server and bundled PWA together from stable GitHub releases. Upgrade older builds manually once. Use `.\Pollux.ps1 -SetFunnelPin` for an optional reusable access PIN and restart the host. SSH still requires an authorized credential. See [automatic updates](windows/standalone/README.md#automatic-updates) and [PIN setup](windows/standalone/README.md#reusable-funnel-pin).
 
 ## Windows startup and Tailscale
 
-The standalone launcher checks the local Tailscale client for its active `.ts.net` hostname. If found, open the printed HTTPS URL from a device on your tailnet. If you have not configured HTTPS forwarding yet, review your tailnet access rules and run `tailscale serve --bg http://127.0.0.1:8791` in another console. Pollux does not change your Tailscale configuration. The QR goes into the Pollux scanner, not the phone's general camera app.
+The standalone launcher checks the local Tailscale client for its active `.ts.net` hostname. If found, open the printed HTTPS URL from a device on your tailnet. If you have not configured HTTPS forwarding yet, review your tailnet access rules and run `tailscale serve --bg http://127.0.0.1:8791` in another console. Pollux does not change your Tailscale configuration. Scan the startup QR with your phone camera to open the desktop PWA. Check the hostname before opening the link.
 
 Without an active name, Pollux uses http://localhost:8791/ on the desktop. Use `.\Pollux.ps1 -Local` to force this mode or `-PrivateHost desktop.example.ts.net` to select a hostname. Each site has separate WebAuthn credentials and storage. Add `-NoQR` to skip the startup image or `-QrFileOnly` to print its temporary PNG path without opening a viewer.
 
 For optional public access, see [Windows Funnel setup and security controls](windows/standalone/README.md#optional-public-access-on-standalone-windows). This requires a build with the `-Funnel` option. Keep the default private mode if all clients use Tailscale.
+
+## App marketplace
+
+After signing in, open **Desktop apps → Marketplace**. Search the built-in apps by name or function. **Remove** hides a shortcut and **Add** brings it back. **Restore all** restores the default layout. Marketplace stays accessible even when you hide every app.
+
+Your browser remembers this layout for the current Pollux site. Changes leave host software, permissions and running sessions alone. Some apps require tools installed on the host. Updates is available on native Windows.
+
+## SSH credential policy
+
+The host defaults to **hardware-only**. Run the command as the desktop account that owns Pollux. Replace `show` with one of the modes below to save a setting across restarts and upgrades.
+
+| Mode | Credentials allowed |
+| --- | --- |
+| `hardware-only` | Authorized external security keys such as a Titan |
+| `device-bound` | Hardware keys and platform credentials ineligible for backup |
+| `synced` | Both categories plus backup-eligible passkeys, including iCloud Keychain |
+
+- Native Windows uses `.\Pollux.ps1 -AuthPolicy show`. With an older bootstrap, run the updated package's launcher or `.\pollux-apps.exe auth-policy show` from the updated package.
+- Ubuntu, macOS and WSL use `bash setup.sh --auth-policy show` after installing the updated helper.
+
+For example, to allow iPhone passkeys use `.\Pollux.ps1 -AuthPolicy synced` or `bash setup.sh --auth-policy synced`. You must still authorize each key. Changes affect new access. Stop active SSH connections separately if you need immediate revocation. Anyone with shell access as this desktop user can change that user's settings.
+
+**Enforcement.** The host trusts the credential type on the public line you install. WebAuthn backup flags alone cannot prove physical hardware or a specific model. Only install lines generated during a trusted enrollment. Native Windows checks the signed backup flags at each login and requires user verification for passkeys. Keep the complete Pollux comment. Unrecognized key labels are rejected.
+
+OpenSSH verifies the key and user verification before the Pollux forced command checks the class recorded at enrollment. OpenSSH does not pass signed backup flags to that command. Replace any experimental passkey lines lacking `pollux-apps check-auth` with newly generated lines. Unrelated SSH keys and commands outside Pollux remain subject to your sshd configuration. Keep an independent recovery login.
+
+## Sign in with an iPhone or device passkey
+
+1. Open the updated PWA on the same trusted HTTPS hostname each time. Pair the desktop and verify its fingerprint. If an encrypted profile already selects your Titan, use a fresh browser profile to enroll another credential.
+2. Check **Use an iPhone or device passkey for SSH** and choose **Set up passkey**. Save **Pollux SSH** with your platform provider and verify with Face ID, Touch ID or the device screen lock.
+3. Append the entire public line to the desktop’s authorized keys, keeping the complete command, `verify-required` option and `pollux-device@hostname` or `pollux-passkey@hostname` comment. Keep your Titan line for independent access. Native Windows requires an updated host to accept synced passkeys.
+4. On another device with the synced credential, check the same option and choose **Use existing passkey**. If prompted, select **Pollux SSH**. OpenSSH needs the matching public line from a pairing QR or pasted under **Security key options & OpenSSH**. Paste it manually when multiple keys match.
+
+A synced credential lets other devices with access to that passkey sign in after user verification. Keep the Titan as your only authorized key if you require physical possession. Remove the passkey line to revoke future sign-ins across all its copies. **Pollux profile** is a separate passkey that unlocks optional local encrypted settings.
 
 ## Use one Titan across browsers
 
@@ -31,13 +65,13 @@ For optional public access, see [Windows Funnel setup and security controls](win
 
 **Credential ID privacy** — Windows v0.4.3 and later send up to 16 distinct IDs for authorized, verification-required keys matching the sign-in hostname. The IDs are stable identifiers, visible before user authentication to clients that can reach SSH and supply the correct Windows username. They cannot sign in by themselves. Only use trusted networks or the protected Funnel entry point. Removing the corresponding public line revokes access.
 
-Device passkeys only unlock optional encrypted profiles in each browser. After signing in on a new device, detach and choose **Encrypt & save** to remember your settings. Without saving, you can still sign in again with your Titan.
+After signing in on a new device, detach and choose **Encrypt & save** to remember your settings. Without saving, you can still sign in again with your Titan.
 
 **Upgrading from a browser-bound credential** — Existing profiles keep working. Older credentials cannot be converted in place. Keep your recovery login and use a fresh browser profile on the same hostname for the one-time setup. Confirm access from a second browser before removing any old authorized key lines. Forgetting a local profile does not revoke the Titan on the host.
 
 ## Pair a desktop
 
-* **QR code** — Standalone Windows opens the QR at startup. Run `.\Pollux.ps1 -Pair` to reopen it or `bash setup.sh --pair` on Ubuntu or macOS. To override the detected or saved private hostname, use `.\Pollux.ps1 -Pair -PrivateHost desktop.example.ts.net` or `bash setup.sh --pair --host desktop.example.ts.net`. A localhost code only works on the desktop. Choose **Pair with QR code** to scan or import the PNG. Review the hostname, username and ED25519 fingerprint. An OpenSSH code may also include the authorized public key. Only use a code from your trusted desktop.
+* **QR code** — Standalone Windows opens the QR at startup. Run `.\Pollux.ps1 -Pair` to reopen it or `bash setup.sh --pair` on Ubuntu or macOS. To override the detected or saved private hostname, use `.\Pollux.ps1 -Pair -PrivateHost desktop.example.ts.net` or `bash setup.sh --pair --host desktop.example.ts.net`. A localhost code only works on the desktop. Scan with your phone camera to open the desktop PWA, or use **Pair with QR code** to scan or import the PNG in Pollux. Explicit Pages mode links to the Pages PWA. The link carries public pairing details in a URL fragment that Pollux clears on arrival. If Funnel asks for a PIN, enter it separately. Review the hostname, username and ED25519 fingerprint. An OpenSSH code may also include the authorized public key. Only use a code from your trusted desktop.
 * **Trust on first use** — Enter your username and choose **Discover**, or leave the fingerprint blank when connecting. Check the displayed fingerprint against the desktop before accepting. An attacker on the first connection could present their own key.
 * **Manual** — Paste the complete `SHA256:…` fingerprint from the desktop.
 
@@ -176,7 +210,7 @@ Alternatively use a private TLS reverse proxy that preserves Origin and forwards
 5. Choose **Encrypt & save** to persist the profile. Create a device passkey to unlock it after reload. Existing encrypted profiles can use **Switch to device passkey** after unlocking with the original key.
 6. Connect and touch the Titan. The session is named relay. Detach closes the connection and leaves tmux running. Reconnect with another touch. Exiting the last shell ends the session. The touch strip scrolls horizontally. ^B is the default tmux prefix.
 
-Relay encrypts saved profiles using the device passkey’s WebAuthn PRF and AES-256-GCM. The passkey provider may sync the passkey. The Titan is reserved for SSH authentication. With no PRF support, new registrations stay in memory only. Existing plaintext records remain until successful migration or manual removal. See [local storage and recovery](lean-http/README.md#local-profile-encryption). The signing key stays on the authenticator. After clearing storage, pair the desktop again and choose Use existing Titan. Remove old authorized_keys lines to revoke access. A tmux shell gives full access as the desktop user. The forced command is not a sandbox. Keep a separate recovery login.
+Relay encrypts saved profiles using the device passkey’s WebAuthn PRF and AES-256-GCM. The passkey provider may sync the passkey. SSH sign-in uses a separate credential. With no PRF support, new registrations stay in memory only. Existing plaintext records remain until successful migration or manual removal. See [local storage and recovery](lean-http/README.md#local-profile-encryption). The signing key stays on the authenticator. After clearing storage, pair the desktop again and choose Use existing Titan. Remove old authorized_keys lines to revoke access. A tmux shell gives full access as the desktop user. The forced command is not a sandbox. Keep a separate recovery login.
 
 ## Build and test from source
 
