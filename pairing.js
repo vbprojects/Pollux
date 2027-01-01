@@ -13,9 +13,14 @@ export function parseCode(text) {
   } catch {}
   if (
     !data ||
-    !["host,pin,user", "host,pin,public,user"].includes(
-      Object.keys(data).sort().join(),
-    ) ||
+    ![
+      "host,pin,user",
+      "host,pin,public,user",
+      "host,id,pin,public,user",
+    ].includes(Object.keys(data).sort().join()) ||
+    ("id" in Object(data) &&
+      (typeof data.id !== "string" ||
+        !/^[A-Za-z0-9+/]{1,1364}={0,2}$/.test(data.id))) ||
     ("public" in Object(data) &&
       (typeof data.public !== "string" ||
         !/^[A-Za-z0-9+/]{1,600}={0,2}$/.test(data.public))) ||

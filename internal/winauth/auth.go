@@ -23,6 +23,19 @@ type Assertion struct {
 
 var denied = errors.New("security key not authorized")
 
+func eligible(k ssh.PublicKey, opts []string, rp string) bool {
+	if k.Type() != ssh.KeyAlgoSKECDSA256 || !(len(opts) == 4 || len(opts) == 5 && opts[4] == "verify-required") ||
+		opts[0] != `from="127.0.0.1"` || opts[1] != "restrict" || opts[2] != "pty" || !strings.HasPrefix(opts[3], `command="`) {
+		return false
+	}
+	var fields struct {
+		Type, Curve string
+		Point       []byte
+		RP          string
+	}
+	return ssh.Unmarshal(k.Marshal(), &fields) == nil && fields.RP == rp
+}
+
 func Verify(answer string, challenge []byte, origin string, keys []byte) error {
 	var a Assertion
 	if len(answer) > 16384 || json.Unmarshal([]byte(answer), &a) != nil || len(a.Flags) != 5 || a.Flags[0]&1 == 0 || a.Flags[0]&0xc0 != 0 {
@@ -41,7 +54,7 @@ func Verify(answer string, challenge []byte, origin string, keys []byte) error {
 		return denied
 	}
 
-	// A discoverable WebAuthn assertion does not include the public key.
+	// A fresh browser can sign without supplying the public key.
 	// Only try keys explicitly enrolled with verify-required and enforce UV
 	// even when a known browser supplies the public blob. Legacy credentials
 	// still require an exact key match. Never execute commands from the file.
@@ -53,22 +66,11 @@ func Verify(answer string, challenge []byte, origin string, keys []byte) error {
 	}
 	for _, line := range bytes.Split(keys, []byte{'\n'}) {
 		k, _, opts, _, err := ssh.ParseAuthorizedKey(line)
-		if err != nil || k.Type() != ssh.KeyAlgoSKECDSA256 || (!discover && !bytes.Equal(k.Marshal(), a.Key)) {
+		if err != nil || !eligible(k, opts, site.Hostname()) || (!discover && !bytes.Equal(k.Marshal(), a.Key)) {
 			continue
 		}
-		resident := len(opts) == 5 && opts[4] == "verify-required"
-		if (discover && !resident) || (resident && !hardwareUV) {
-			continue
-		}
-		if (!resident && len(opts) != 4) || opts[0] != `from="127.0.0.1"` || opts[1] != "restrict" || opts[2] != "pty" || !strings.HasPrefix(opts[3], `command="`) {
-			continue
-		}
-		var fields struct {
-			Type, Curve string
-			Point       []byte
-			RP          string
-		}
-		if ssh.Unmarshal(k.Marshal(), &fields) != nil || fields.RP != site.Hostname() {
+		requireUV := len(opts) == 5
+		if (discover && !requireUV) || (requireUV && !hardwareUV) {
 			continue
 		}
 		// x/crypto verifies the RP digest, presence bit, counter and ES256

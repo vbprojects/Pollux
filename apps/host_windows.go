@@ -166,7 +166,7 @@ func serveHost(args []string) error {
 	}
 	pin := ssh.FingerprintSHA256(host.PublicKey())
 	if pairing {
-		return pair(args[1], user, pin, "")
+		return pair(args[1], user, pin, pairingCredential{})
 	}
 	fmt.Printf("Windows SSH user: %s\nHost fingerprint: %s\nPollux public keys: %s\n", user, pin, keys)
 	if install {
@@ -190,10 +190,15 @@ func serveHost(args []string) error {
 		nonce := make([]byte, 32)
 		rand.Read(nonce)
 		challenge := append([]byte(winauth.Prefix(pin)), nonce...)
-		answers, err := ask(winauth.Method, "", []string{base64.StdEncoding.EncodeToString(challenge)}, []bool{false})
+		authorized, err := os.ReadFile(keys)
+		if err != nil {
+			return nil, err
+		}
+		answers, err := ask(winauth.Method, winauth.Hints(authorized, origin), []string{base64.StdEncoding.EncodeToString(challenge)}, []bool{false})
 		if err != nil || len(answers) != 1 {
 			return nil, errors.New("missing assertion")
 		}
+		// Honor revocations made during the WebAuthn prompt.
 		data, err := os.ReadFile(keys)
 		if err != nil {
 			return nil, err

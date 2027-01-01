@@ -32,7 +32,20 @@ func (s signer) PublicKey() ssh.PublicKey { return s.key }
 
 // The WebAuthn challenge is the exact SSH userauth payload, not its digest.
 func (s signer) Sign(_ io.Reader, data []byte) (*ssh.Signature, error) {
-	send("challenge", b64.EncodeToString(data))
+	return signChallenge(data, nil)
+}
+
+func signChallenge(data []byte, ids []string) (*ssh.Signature, error) {
+	challenge := b64.EncodeToString(data)
+	if len(ids) == 0 {
+		send("challenge", challenge)
+	} else {
+		hints := make([]any, len(ids))
+		for i, id := range ids {
+			hints[i] = id
+		}
+		js.Global().Call("postMessage", map[string]any{"kind": "challenge", "value": map[string]any{"challenge": challenge, "ids": hints}})
+	}
 	select {
 	case m := <-messages:
 		if m.Get("kind").String() != "assertion" {
@@ -102,7 +115,11 @@ func run(m js.Value) error {
 		if err != nil || len(data) != len(prefix)+32 || !strings.HasPrefix(string(data), prefix) {
 			return nil, errors.New("invalid Windows challenge")
 		}
-		sig, err := (signer{key}).Sign(nil, data)
+		ids, err := winauth.ParseHints(instruction)
+		if err != nil {
+			return nil, errors.New("Invalid Windows security key list")
+		}
+		sig, err := signChallenge(data, ids)
 		if err != nil {
 			return nil, err
 		}

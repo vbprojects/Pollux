@@ -215,6 +215,38 @@ function Get-Download($URL,$Path,$Limit) {
     );
     await page.click("#detach");
   }
+  // Start with no browser profile and no imported public line. The only
+  // source of the non-discoverable ID is the Windows SSH challenge.
+  await page.reload();
+  await page.fill("#user", user);
+  await page.fill("#pin", pin);
+  await page.click("#openSSH summary");
+  await page.check("#nonResident");
+  await page.click("#register");
+  await page.waitForSelector("#pub");
+  const hinted = await page.inputValue("#pub");
+  assert.match(hinted, / pollux-id=\S+$/);
+  writeFileSync(keys, hinted + "\n");
+  await page.reload();
+  await page.fill("#user", user);
+  await page.fill("#pin", pin);
+  assert.equal(await page.inputValue("#existingPublic"), "");
+  assert.equal(await page.evaluate(() => localStorage.length), 0);
+  for (let i = 0; i < 2; i++) {
+    await page.click("#connect");
+    await page.waitForSelector("#app-shell");
+    await page.click("#detach");
+  }
+  const { credentials } = await dev.send("WebAuthn.getCredentials", {
+    authenticatorId,
+  });
+  assert.equal(credentials.length, 2);
+  const reused = credentials.find((c) => !c.isResidentCredential);
+  assert.equal(reused.credentialId, hinted.split("pollux-id=")[1]);
+  assert.ok(reused.signCount >= 2);
+  console.log(
+    "Fresh Windows SSH sign-in and reconnect reused the server-provided non-resident credential ID",
+  );
 } catch (e) {
   if (page) console.error((await page.locator("body").innerText()).slice(-900));
   throw e;

@@ -91,7 +91,7 @@ def config : Json := json% {
       hints:["security-key"], extensions:{credProps:true},
       pubKeyCredParams:[{type:"public-key",alg: -7}],
       authenticatorSelection:{authenticatorAttachment:"cross-platform",
-        residentKey:"required",requireResidentKey:true,userVerification:"required"}
+        residentKey:"preferred",requireResidentKey:false,userVerification:"required"}
     },
     algorithm:{name:"ECDSA",namedCurve:"P-256"},
     residentLine: $(keyLine.replace (" " ++ sshType ++ " ") (",verify-required " ++ sshType ++ " ")),

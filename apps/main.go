@@ -38,7 +38,7 @@ func main() {
 	if len(os.Args) > 1 {
 		var err error
 		if (len(os.Args) == 5 || len(os.Args) == 7) && os.Args[1] == "pair" {
-			var public string
+			var public pairingCredential
 			if len(os.Args) == 7 {
 				if data, readErr := os.ReadFile(os.Args[6]); readErr == nil {
 					public = pairingKey(data, os.Args[5])

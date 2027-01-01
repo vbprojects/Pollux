@@ -572,11 +572,11 @@ exec /bin/sh "$@"
   await cd.send("WebAuthn.removeVirtualAuthenticator", device);
   await platform(false);
   await cd.send("WebAuthn.removeVirtualAuthenticator", { authenticatorId });
-  await cd.send("WebAuthn.addVirtualAuthenticator", {
+  const external = await cd.send("WebAuthn.addVirtualAuthenticator", {
     options: {
       protocol: "ctap2",
       transport: "usb",
-      hasResidentKey: true,
+      hasResidentKey: false,
       hasUserVerification: true,
       isUserVerified: true,
       automaticPresenceSimulation: true,
@@ -594,6 +594,47 @@ exec /bin/sh "$@"
   console.log(
     "Re-save, lock, migration, tamper rejection, reset and no-PRF checks passed",
   );
+  const nonResidentLine = await page.inputValue("#pub");
+  assert.match(nonResidentLine, /,verify-required sk-ecdsa/);
+  assert.match(nonResidentLine, / pollux-id=\S+$/);
+  const [nonResident] = (await cd.send("WebAuthn.getCredentials", external))
+    .credentials;
+  assert.equal(nonResident.isResidentCredential, false);
+  writeFileSync(dir + "/authorized_keys", nonResidentLine + "\n");
+  await page.reload();
+  await page.fill("#user", userInfo().username);
+  await page.fill("#pin", pin);
+  await page.click("#openSSH summary");
+  await page.fill("#existingPublic", nonResidentLine + "!");
+  assert.match(await connect(), /Invalid Pollux credential ID/);
+  await page.reload();
+  const hintedQR = run(
+    dir + "/helper",
+    "pair",
+    "localhost",
+    userInfo().username,
+    pin,
+    "localhost",
+    dir + "/authorized_keys",
+  ).trim();
+  try {
+    await page.click("#pair");
+    await page.setInputFiles("#qrFile", hintedQR);
+    await page.click("#trust");
+    assert.ok(
+      (await page.inputValue("#existingPublic")).endsWith(
+        "pollux-id=" + nonResident.credentialId,
+      ),
+    );
+  } finally {
+    rmSync(hintedQR, { force: true });
+  }
+  await page.click("#connect");
+  await page.waitForSelector("#app-shell");
+  assert.deepEqual(await ids(external.authenticatorId), [
+    nonResident.credentialId,
+  ]);
+  console.log("Non-discoverable FIDO2 fallback and fresh OpenSSH login passed");
 } finally {
   await browser?.close();
   daemon?.kill();

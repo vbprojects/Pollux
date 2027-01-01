@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"golang.org/x/crypto/ssh"
 	"math/big"
+	"strings"
 	"testing"
 )
 
@@ -39,7 +40,7 @@ func TestAssertion(t *testing.T) {
 		a, _ := json.Marshal(Assertion{blob, client, ssh.Marshal(struct{ R, S *big.Int }{r, s}), fields})
 		return string(a)
 	}
-	residentKeys := bytes.Replace(keys, []byte(" "+ssh.KeyAlgoSKECDSA256), []byte(",verify-required "+ssh.KeyAlgoSKECDSA256), 1)
+	verifiedKeys := bytes.Replace(keys, []byte(" "+ssh.KeyAlgoSKECDSA256), []byte(",verify-required "+ssh.KeyAlgoSKECDSA256), 1)
 	withoutKey := func(s string) string {
 		var a Assertion
 		if err := json.Unmarshal([]byte(s), &a); err != nil {
@@ -50,19 +51,47 @@ func TestAssertion(t *testing.T) {
 		return string(b)
 	}
 	verified := sign(5, false)
-	discovered := withoutKey(verified)
-	for _, s := range []string{verified, discovered} {
-		if err := Verify(s, challenge, origin, residentKeys); err != nil {
-			t.Fatal("verified resident credential rejected", err)
+	// A non-discoverable credential supplies its public key. Its ID is
+	// a client hint only and must never substitute for user verification.
+	withID := bytes.Replace(verifiedKeys, []byte("relay@localhost"), []byte("pollux@localhost pollux-id=AQID"), 1)
+	if Verify(verified, challenge, origin, withID) != nil || Verify(sign(1, false), challenge, origin, withID) == nil {
+		t.Fatal("incorrect verification policy for non-discoverable key")
+	}
+	if got := Hints(append(bytes.Clone(withID), withID...), origin); got != hintPrefix+"AQID" {
+		t.Fatalf("unexpected or duplicate credential hints %q", got)
+	}
+	for _, invalid := range [][]byte{verifiedKeys, bytes.Replace(withID, []byte(",verify-required"), nil, 1), bytes.Replace(withID, []byte("AQID"), []byte("bad!"), 1), bytes.Replace(withID, []byte("pollux@localhost"), []byte("pollux@other.test"), 1)} {
+		if Hints(invalid, origin) != "" {
+			t.Fatal("unexpected credential disclosure")
 		}
 	}
-	if Verify(withoutKey(sign(1, false)), challenge, origin, residentKeys) == nil ||
-		Verify(sign(1, false), challenge, origin, residentKeys) == nil ||
-		Verify(withoutKey(sign(13, false)), challenge, origin, residentKeys) == nil ||
+	if Hints(withID, "https://other.test") != "" {
+		t.Fatal("wrong RP")
+	}
+	if ids, err := ParseHints(hintPrefix + "AQID,BA=="); err != nil || len(ids) != 2 {
+		t.Fatal("valid ID list rejected")
+	}
+	for _, bad := range []string{"unknown", hintPrefix, hintPrefix + "AQID,", hintPrefix + "!!!!", hintPrefix + strings.Repeat("AQID,", 16) + "BA==", hintPrefix + strings.Repeat("A", 1368)} {
+		if _, err := ParseHints(bad); err == nil {
+			t.Fatal("bad credential hint accepted")
+		}
+	}
+	discovered := withoutKey(verified)
+	if Verify(discovered, challenge, origin, withID) != nil {
+		t.Fatal("fresh non-resident sign-in rejected")
+	}
+	for _, s := range []string{verified, discovered} {
+		if err := Verify(s, challenge, origin, verifiedKeys); err != nil {
+			t.Fatal("verified credential rejected", err)
+		}
+	}
+	if Verify(withoutKey(sign(1, false)), challenge, origin, verifiedKeys) == nil ||
+		Verify(sign(1, false), challenge, origin, verifiedKeys) == nil ||
+		Verify(withoutKey(sign(13, false)), challenge, origin, verifiedKeys) == nil ||
 		Verify(discovered, challenge, origin, keys) == nil ||
 		Verify(discovered, challenge, origin, nil) == nil ||
-		Verify(discovered, challenge, "https://other.test", residentKeys) == nil ||
-		Verify(discovered, []byte("other"), origin, residentKeys) == nil {
+		Verify(discovered, challenge, "https://other.test", verifiedKeys) == nil ||
+		Verify(discovered, []byte("other"), origin, verifiedKeys) == nil {
 		t.Fatal("accepted invalid discoverable sign-in")
 	}
 	valid := sign(1, false)

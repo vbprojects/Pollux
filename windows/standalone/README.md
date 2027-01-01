@@ -59,10 +59,14 @@ Console alerts report bans and access events. The private local log at `%LOCALAP
 
 ## Use one Titan across browsers
 
-1. **Choose a stable hostname.** Open the same HTTPS hostname on every device. The Pages site, a Tailscale hostname and localhost have separate WebAuthn registrations. A USB-C connector alone does not guarantee support. You need FIDO2 discoverable credentials, ES256, and a PIN or other user verification.
+1. **Choose a stable hostname.** Open the same HTTPS hostname on every device. The Pages site, a Tailscale hostname and localhost have separate WebAuthn registrations. A USB-C connector alone does not guarantee support. You need a FIDO2 key with ES256 and a PIN or other user verification. Resident storage is optional.
 2. **Once per hostname**, choose **Set up Titan**, select the physical security key and complete verification. Append the complete public line, including `verify-required`, to the desktop account's authorized keys. Upgrade the native Windows host first. Versions through v0.2.0 do not support this sign-in method.
-3. **On each additional device**, pair the desktop, check the fingerprint, and choose **Use existing Titan**. Select **Pollux SSH** on the security key, not the device passkey for profile storage. Windows checks the assertion against its authorized keys. The private key stays on the Titan. Pollux does not verify manufacturer attestation.
-4. **OpenSSH only** needs the public key before signing. Regenerate the desktop QR with `bash setup.sh --pair` after authorization. If exactly one matching Pollux entry exists, it includes the public key. Otherwise paste the existing public line under **Using OpenSSH?**. Never paste private key material.
+3. **On each additional device**, open the same Pollux hostname, pair the desktop, verify its fingerprint and choose **Use existing Titan**. The native Windows host sends credential IDs through SSH automatically. Complete verification on the Titan. If the desktop also has older discoverable credentials, choose **Security key options & OpenSSH → Search the key directly** to use one of those instead.
+4. **OpenSSH** needs the public key before signing. Run `bash setup.sh --pair` again after authorization. With one matching entry, the new QR includes the public key and its credential ID if present. If several entries match or the details do not fit, paste the complete public line under **Security key options & OpenSSH**. Never paste private key material.
+
+**Non-discoverable keys** — To avoid resident storage, check **Set up without resident storage** under **Security key options & OpenSSH** before choosing **Set up Titan**. Pollux otherwise prefers a discoverable credential. Install the full public line once, including the `pollux-id=` comment when present. The private key stays on the Titan. Pollux does not verify manufacturer attestation.
+
+**Credential ID privacy** — Windows v0.4.3 and later send up to 16 distinct IDs for authorized, verification-required keys matching the sign-in hostname. The IDs are stable identifiers, visible before user authentication to clients that can reach SSH and supply the correct Windows username. They cannot sign in by themselves. Only use trusted networks or the protected Funnel entry point. Removing the corresponding public line revokes access.
 
 Device passkeys only unlock optional encrypted profiles in each browser. After signing in on a new device, detach and choose **Encrypt & save** to remember your settings. Without saving, you can still sign in again with your Titan.
 

@@ -78,7 +78,9 @@ const pairing = createPairing({
     pairingMethod = method;
     if (!credential && data.public) {
       $("#existingPublic").value =
-        "sk-ecdsa-sha2-nistp256@openssh.com " + data.public;
+        "sk-ecdsa-sha2-nistp256@openssh.com " +
+        data.public +
+        (data.id ? " pollux-id=" + data.id : "");
     }
     dispatch("edit");
     render();
@@ -223,9 +225,14 @@ function render() {
     ? "Connect"
     : "Use existing Titan";
   $("#openSSH").hidden = !!credential;
-  $("#existingPublic").disabled = !can("editing");
+  $("#existingPublic").disabled =
+    $("#nonResident").disabled =
+    $("#discoverableOnly").disabled =
+      !can("editing");
   $("#register").hidden = !!credential && !credential.key;
   if (credential?.resident) $("#label").textContent = "Discoverable · FIDO2";
+  if (credential?.resident === false)
+    $("#label").textContent = "Uses credential ID · FIDO2";
   trustUI();
   const old = usesTitan(saved);
   $("#unlock").textContent = old
@@ -248,9 +255,21 @@ function publicLine(point) {
 
 // OpenSSH asks for the public key before sending a signature challenge.
 // Extract only the key blob and reconstruct the trusted command locally.
+// The opaque WebAuthn ID lets a new browser select a non-discoverable
+// credential. Only the SSH public blob and this bounded hint are imported.
+function withCredentialId(key, id) {
+  if (
+    !/^[A-Za-z0-9+/]{1,1366}={0,2}$/.test(id) ||
+    bytes(id).length > 1023 ||
+    base64(bytes(id)) !== id
+  )
+    throw Error("Invalid Pollux credential ID. Copy the complete public line.");
+  return { key: key + " pollux-id=" + id, id, resident: false };
+}
+
 function importedKey() {
   const input = $("#existingPublic").value.trim();
-  if (!input) return "";
+  if (!input) return { resident: true, key: "" };
   const match = input.match(
     /(?:^|\s)sk-ecdsa-sha2-nistp256@openssh\.com\s+([A-Za-z0-9+/]{1,600}={0,2})(?:\s|$)/,
   );
@@ -263,7 +282,11 @@ function importedKey() {
   const line = publicLine(point);
   if (line !== auth.residentLine + match[1] + " pollux@" + rpId)
     throw Error("Use the public key registered for " + rpId + ".");
-  return line;
+  if (input.includes("pollux-id=")) {
+    const hint = input.match(/\s+pollux-id=(\S+)$/);
+    return withCredentialId(line, hint?.[1] ?? "");
+  }
+  return { resident: true, key: line };
 }
 
 function checkHardware(result) {
@@ -274,10 +297,13 @@ function checkHardware(result) {
 async function enroll(signal) {
   if (!window.PublicKeyCredential)
     throw Error("WebAuthn needs HTTPS or localhost.");
+  const selection = { ...auth.registration.authenticatorSelection };
+  if ($("#nonResident").checked) selection.residentKey = "discouraged";
   const result = await navigator.credentials.create({
     signal,
     publicKey: {
       ...auth.registration,
+      authenticatorSelection: selection,
       timeout: auth.timeout,
       rp: { id: rpId, name: "Pollux" },
       user: { id: random(), name: "Pollux SSH", displayName: "Pollux SSH" },
@@ -288,10 +314,6 @@ async function enroll(signal) {
   const flags = new Uint8Array(result.response.getAuthenticatorData())[32];
   if ((flags & 5) !== 5 || flags & 24)
     throw Error("Choose a PIN-protected physical security key for Pollux SSH.");
-  if (result.getClientExtensionResults().credProps?.rk === false)
-    throw Error(
-      "This key did not save a discoverable credential. Use a FIDO2 key with resident storage.",
-    );
   const pub = await crypto.subtle.importKey(
     "spki",
     result.response.getPublicKey(),
@@ -300,39 +322,61 @@ async function enroll(signal) {
     ["verify"],
   );
   const point = new Uint8Array(await crypto.subtle.exportKey("raw", pub));
-  return { id: base64(result.rawId), key: publicLine(point), resident: true };
+  const id = base64(result.rawId),
+    key = publicLine(point);
+  // If the browser omits credProps, preserve the ID for recovery as well.
+  return result.getClientExtensionResults().credProps?.rk === true
+    ? { id, key, resident: true }
+    : withCredentialId(key, id);
 }
 
 async function sign(value, signal) {
   const selected = request.credential;
-  const resident =
-    selected.resident || selected.key.startsWith(auth.residentLine);
+  // A saved profile takes priority over server hints. Empty lists allow
+  // discoverable credentials on older hosts or when explicitly selected.
+  const ids = selected.id
+    ? [selected.id]
+    : request.discoverableOnly
+      ? []
+      : (value.ids ?? []);
+  const requireHardwareUV =
+    !selected.key ||
+    selected.resident ||
+    selected.key.startsWith(auth.residentLine);
   const result = await navigator.credentials.get({
     signal,
     publicKey: {
       rpId,
-      challenge: bytes(value),
+      challenge: bytes(value.challenge ?? value),
       hints: ["security-key"],
-      ...(selected.id
-        ? { allowCredentials: [{ type: "public-key", id: bytes(selected.id) }] }
+      ...(ids.length
+        ? {
+            allowCredentials: ids.map((id) => ({
+              type: "public-key",
+              id: bytes(id),
+            })),
+          }
         : {}),
-      userVerification: resident ? "required" : auth.verification,
+      userVerification: requireHardwareUV ? "required" : auth.verification,
       timeout: auth.timeout,
     },
   });
   const r = result.response;
-  if (resident) {
+  if (requireHardwareUV) {
     checkHardware(result);
     const flags = new Uint8Array(r.authenticatorData)[32];
     if (
       (flags & 5) !== 5 ||
       flags & 24 ||
-      (!selected.id && !r.userHandle?.byteLength)
+      (ids.length
+        ? !ids.includes(base64(result.rawId))
+        : !r.userHandle?.byteLength)
     )
       throw Error(
         "Select the Pollux SSH credential on your Titan and verify with its PIN.",
       );
   }
+  if (!selected.id && ids.length) selected.resident = false;
   return {
     kind: "assertion",
     id: base64(result.rawId),
@@ -384,7 +428,8 @@ function profile() {
 }
 function launch(epoch) {
   request = profile();
-  request.credential ??= { resident: true, key: importedKey() };
+  request.credential ??= importedKey();
+  request.discoverableOnly = $("#discoverableOnly").checked;
   const { rows, cols, ...options } = config.terminal;
   term = new Terminal({
     ...options,
@@ -640,12 +685,12 @@ async function dispatch(event, value, source = state.epoch) {
     )
       return done(
         "failure",
-        "Use a FIDO2 security key with a PIN and space for discoverable credentials.",
+        "Use a PIN-protected FIDO2 key. Try Set up without resident storage under Security key options.",
       );
     if (["enroll", "sign"].includes(name) && e.name === "NotAllowedError")
       return done(
         "failure",
-        "Choose Security Key, insert or tap your Titan, and enter its PIN. Use the same Pollux hostname as setup.",
+        "Choose Security Key, insert or tap your Titan, and enter its PIN. Use the same Pollux hostname as setup. For an older discoverable credential, try Search the key directly.",
       );
     done("failure", failure(e));
   }
