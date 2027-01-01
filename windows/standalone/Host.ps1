@@ -77,7 +77,7 @@ if ($Pages -and !$PrivateHost) { throw '-Pages requires Tailscale or -PrivateHos
 if ($PrivateHost -and ($PrivateHost.Length -gt 253 -or $PrivateHost -match '^[0-9.]+$')) {
     throw 'Use a private DNS hostname without a scheme, port or path.'
 }
-if ($Deps -and !$Install) { throw 'Use -Install -Deps to install the optional Codex CLI.' }
+if ($Deps -and !$Install) { throw 'Use -Install -Deps to install Neovim and the optional Codex CLI.' }
 $tools = Join-Path $env:LOCALAPPDATA 'Pollux'
 $state = Join-Path $tools 'Windows'
 $helper = Join-Path $PSScriptRoot 'pollux-apps.exe'
@@ -96,6 +96,42 @@ if ($Pair) {
     Show-PolluxPairing
     return
 }
+# Keep portable tools outside versioned host directories. A running psmux
+# server must never hold a file open in a release being replaced.
+function Install-PortableTool($Name, $Folder, $Bin, $Url, $Digest, $Required) {
+    $dest = Join-Path $tools $Folder
+    $exe = Join-Path $dest $Bin
+    if (!(Test-Path -LiteralPath $exe -PathType Leaf)) {
+        $existing = Get-Command $Name -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($existing) {
+            if ($Name -ne 'nvim.exe' -or !$Deps) { return }
+            $versionLine = (& $existing.Source --version)[0]
+            if ($versionLine -match '^NVIM v(\d+\.\d+)' -and [version]$Matches[1] -ge [version]'0.10') { return }
+        }
+        if (!$Required -and !$Deps) { return }
+        $stage = Join-Path $tools ([guid]::NewGuid().ToString())
+        New-Item -ItemType Directory -Force $stage | Out-Null
+        try {
+            Write-Host "Installing $Folder for this Pollux user."
+            $archive = Join-Path $stage 'download.zip'
+            curl.exe --proto '=https' --proto-redir '=https' -fsSL --retry 3 $Url -o $archive
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne $Digest) {
+                throw "$Name download failed verification."
+            }
+            $expanded = Join-Path $stage 'files'
+            Expand-Archive -LiteralPath $archive -DestinationPath $expanded
+            if (!(Test-Path -LiteralPath (Join-Path $expanded $Bin) -PathType Leaf)) { throw "Missing $Name in archive." }
+            [IO.Directory]::Move($expanded, $dest)
+        } finally { Remove-Item -LiteralPath $stage -Recurse -Force }
+    }
+    $env:Path = (Split-Path -Parent $exe) + ';' + $env:Path
+}
+Install-PortableTool 'psmux.exe' 'psmux-3.4.0' 'psmux.exe' `
+    'https://github.com/psmux/psmux/releases/download/v3.4.0/psmux-v3.4.0-windows-x64.zip' `
+    'a66b6be7c13c6fa0dc3660a267b9e34eaa91a4eb7f07fbd55a0468018bd0f721' $true
+Install-PortableTool 'nvim.exe' 'neovim-0.11.5' 'nvim-win64\bin\nvim.exe' `
+    'https://github.com/neovim/neovim/releases/download/v0.11.5/nvim-win64.zip' `
+    '718e731326e7759cf17bbbb33f38975707a2ac85642614686b818ef5fde38f48' $false
 if ($Install) {
     if (!$CodexExe) { $CodexExe = (Get-Command codex.exe -ErrorAction SilentlyContinue).Source }
     if (!$CodexExe -and (Test-Path "$tools\codex.exe")) { $CodexExe = "$tools\codex.exe" }

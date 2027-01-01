@@ -225,14 +225,12 @@ function render() {
     ? "Connect"
     : "Use existing Titan";
   $("#openSSH").hidden = !!credential;
-  $("#existingPublic").disabled =
-    $("#nonResident").disabled =
-    $("#discoverableOnly").disabled =
-      !can("editing");
+  $("#existingPublic").disabled = $("#discoverableOnly").disabled =
+    !can("editing");
   $("#register").hidden = !!credential && !credential.key;
   if (credential?.resident) $("#label").textContent = "Discoverable · FIDO2";
   if (credential?.resident === false)
-    $("#label").textContent = "Uses credential ID · FIDO2";
+    $("#label").textContent = "Registered · FIDO2";
   trustUI();
   const old = usesTitan(saved);
   $("#unlock").textContent = old
@@ -298,7 +296,10 @@ async function enroll(signal) {
   if (!window.PublicKeyCredential)
     throw Error("WebAuthn needs HTTPS or localhost.");
   const selection = { ...auth.registration.authenticatorSelection };
-  if ($("#nonResident").checked) selection.residentKey = "discouraged";
+  if ($("#discoverableOnly").checked) {
+    selection.residentKey = "required";
+    selection.requireResidentKey = true;
+  }
   const result = await navigator.credentials.create({
     signal,
     publicKey: {
@@ -685,12 +686,14 @@ async function dispatch(event, value, source = state.epoch) {
     )
       return done(
         "failure",
-        "Use a PIN-protected FIDO2 key. Try Set up without resident storage under Security key options.",
+        $("#discoverableOnly").checked
+          ? "This key could not create a discoverable credential. Uncheck Use a discoverable credential and try again."
+          : "Use a PIN-protected FIDO2 security key that supports ES256.",
       );
     if (["enroll", "sign"].includes(name) && e.name === "NotAllowedError")
       return done(
         "failure",
-        "Choose Security Key, insert or tap your Titan, and enter its PIN. Use the same Pollux hostname as setup. For an older discoverable credential, try Search the key directly.",
+        "Choose Security Key, insert or tap your Titan, and enter its PIN. Use the same Pollux hostname as setup. For an older discoverable key, select Use a discoverable credential in Security key options.",
       );
     done("failure", failure(e));
   }
@@ -713,8 +716,9 @@ $("#save").onclick = () => {
   if (!pin.value) return pairing.discover("save");
   dispatch("save");
 };
-$("#detach").onclick = () =>
+$("#detach").onclick = () => {
   dispatch("detach", "Detached. Reconnect to resume your terminal.");
+};
 form.oninput = () => {
   dispatch("edit");
   trustUI();

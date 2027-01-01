@@ -1,7 +1,8 @@
-// pollux-apps handles a single request on an SSH exec channel, then exits.
+// pollux-apps handles one app request or editor stream per SSH exec channel.
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -14,7 +15,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -59,7 +59,12 @@ func main() {
 func serveApp(in io.Reader, out io.Writer, action func(request) (any, error)) {
 	fmt.Fprintln(out, "POLLUX-APPS/1")
 	var r request
-	data, err := io.ReadAll(io.LimitReader(in, (512<<10)+2))
+	reader := bufio.NewReader(in)
+	data, err := readFrame(reader)
+	if err == nil && string(data) == editorBanner {
+		serveEditor(reader, out)
+		return
+	}
 	var result any
 	if err != nil || len(data) > (512<<10)+1 || json.Unmarshal(data, &r) != nil || len(r.Text) > 64<<10 {
 		err = errors.New("Invalid request or text exceeds 64 KiB")
@@ -95,42 +100,11 @@ func run(input []byte, program string, args ...string) ([]byte, error) {
 	return out.buf.Bytes(), nil
 }
 
-var windowID = regexp.MustCompile(`^@[0-9]+$`)
-
 func handle(r request) (any, error) {
+	if strings.HasPrefix(r.Action, "tmux.") {
+		return mux("relay").action(r)
+	}
 	switch r.Action {
-	case "tmux.list", "tmux.select":
-		data, err := run(nil, "tmux", "list-windows", "-t", "=relay", "-F", "#{window_id} #{window_active} #{window_panes} #{window_name}")
-		if err != nil {
-			return nil, err
-		}
-		windows := []window{}
-		for _, line := range strings.Split(string(data), "\n") {
-			parts := strings.SplitN(line, " ", 4)
-			if len(parts) != 4 || !windowID.MatchString(parts[0]) {
-				continue
-			}
-			if r.Action == "tmux.select" && r.Target == parts[0] {
-				_, err = run(nil, "tmux", "select-window", "-t", "relay:"+parts[0])
-				return true, err
-			}
-			windows = append(windows, window{parts[0], parts[3], parts[2], parts[1] == "1"})
-		}
-		if r.Action == "tmux.select" {
-			return nil, errors.New("Window unavailable. Refresh the list.")
-		}
-		return windows, nil
-	case "tmux.new", "tmux.codex", "tmux.resume":
-		args := []string{"new-window", "-t", "relay:", "-c", "#{pane_current_path}"}
-		if r.Action != "tmux.new" {
-			command := "codex"
-			if r.Action == "tmux.resume" {
-				command += " resume"
-			}
-			args = append(args, "-n", "Codex", command+" || { echo 'Check Codex CLI on the host. Press Enter to close.'; read reply; }")
-		}
-		_, err := run(nil, "tmux", args...)
-		return true, err
 	case "gpu":
 		data, err := run(nil, "nvidia-smi", "--query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu", "--format=csv,noheader,nounits")
 		if err != nil {

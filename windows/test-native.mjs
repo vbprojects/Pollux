@@ -91,6 +91,8 @@ try {
   } finally {
     rmSync(qr, { force: true });
   }
+  await page.click("#openSSH summary");
+  await page.check("#discoverableOnly");
   await page.click("#register");
   await page.waitForSelector("#pub");
   writeFileSync(keys, (await page.inputValue("#pub")) + "\n");
@@ -149,7 +151,9 @@ function Get-Download($URL,$Path,$Limit) {
       await page.waitForFunction(() =>
         document.querySelector(".xterm-rows")?.textContent.includes("PS "),
       );
-      await page.keyboard.type("Write-Output ('POLLUX-' + (21*2))");
+      await page.keyboard.type(
+        "$proof=21*2; Write-Output ('POLLUX-' + $proof)",
+      );
       await page.keyboard.press("Enter");
     }
     await page.waitForFunction(() =>
@@ -181,6 +185,15 @@ function Get-Download($URL,$Path,$Limit) {
       continue;
     }
 
+    await page.click("#home");
+    await page.click("#app-neovim");
+    const nv = page.locator(".nv");
+    await nv.getByText("normal", { exact: true }).waitFor();
+    await nv.getByRole("button", { name: "Insert mode" }).click();
+    await nv.getByText("insert", { exact: true }).waitFor();
+    await page.keyboard.insertText("persisted");
+    await nv.getByRole("button", { name: "Escape" }).click();
+    await page.waitForSelector('.nv [title*="Unsaved"]');
     // Simulate a verified, staged copy on this disposable runner.
     cpSync("native/Pollux", staged, { recursive: true });
     writeFileSync(join(staged, "VERSION"), candidate);
@@ -210,8 +223,24 @@ function Get-Download($URL,$Path,$Limit) {
     await page.click("#connect");
     await page.click("#app-updates");
     await page.getByText("Running " + candidate, { exact: true }).waitFor();
+    await page.click("#home");
+    await page.click("#app-neovim");
+    await page.waitForSelector('.nv [title*="Unsaved"]');
+    await page.click("#home");
+    await page.click("#app-shell");
+    await page.waitForSelector("#terminal");
+    await page.waitForFunction(() =>
+      document.querySelector(".xterm-rows")?.textContent.includes("PS "),
+    );
+    await page.keyboard.type("Write-Output ('RESTORED-' + $proof)");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(() =>
+      document
+        .querySelector(".xterm-rows")
+        ?.textContent.includes("RESTORED-42"),
+    );
     console.log(
-      "Confirmed remote restart, activation and fresh Titan login passed",
+      "Remote restart preserved PowerShell state and the dirty Neovim buffer",
     );
     await page.click("#detach");
   }
@@ -220,8 +249,7 @@ function Get-Download($URL,$Path,$Limit) {
   await page.reload();
   await page.fill("#user", user);
   await page.fill("#pin", pin);
-  await page.click("#openSSH summary");
-  await page.check("#nonResident");
+  assert.equal(await page.isChecked("#discoverableOnly"), false);
   await page.click("#register");
   await page.waitForSelector("#pub");
   const hinted = await page.inputValue("#pub");

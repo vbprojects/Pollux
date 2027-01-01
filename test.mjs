@@ -1,5 +1,11 @@
 import { chromium } from "playwright";
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import {
+  symlinkSync,
+  mkdtempSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
 import { execFileSync, spawn } from "node:child_process";
 import { userInfo } from "node:os";
 import { once } from "node:events";
@@ -29,6 +35,8 @@ try {
     writeFileSync(dir + "/" + name, "#!/bin/sh\n" + script + "\n", {
       mode: 0o700,
     });
+  if (process.env.POLLUX_TEST_NVIM)
+    symlinkSync(process.env.POLLUX_TEST_NVIM, dir + "/nvim");
   if (process.env.POLLUX_TEST_PYTHON)
     writeFileSync(
       dir + "/python3",
@@ -65,15 +73,21 @@ LogLevel VERBOSE
     stdio: "inherit",
   });
   delete env.RELAY_HOST;
-  bridge = native
-    ? spawn(native, [], { env: { ...env, PATH: "/nonexistent" } })
-    : spawn(process.execPath, ["server.mjs"], { env });
-  bridge.stderr.pipe(process.stderr);
-  await once(bridge.stdout, "data");
+  async function startBridge() {
+    bridge = native
+      ? spawn(native, [], { env: { ...env, PATH: "/nonexistent" } })
+      : spawn(process.execPath, ["server.mjs"], { env });
+    bridge.stderr.pipe(process.stderr);
+    await once(bridge.stdout, "data");
+  }
+  await startBridge();
   browser = await chromium.launch({
     executablePath: process.env.CHROMIUM || "/usr/bin/chromium",
   });
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const page = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    hasTouch: !!process.env.POLLUX_TEST_NVIM,
+  });
   page.setDefaultTimeout(6500);
   page.on("console", (m) => console.log(m.text().slice(0, 400)));
   page.on("pageerror", console.error);
@@ -186,6 +200,8 @@ LogLevel VERBOSE
   }
   await page.fill("#user", userInfo().username);
   await page.fill("#pin", "SHA256:" + "A".repeat(43));
+  await page.click("#openSSH summary");
+  await page.check("#discoverableOnly");
   await page.click("#register");
   await page.waitForSelector("#pub");
   writeFileSync(
@@ -310,6 +326,79 @@ LogLevel VERBOSE
   assert.equal(await connect(), "");
   await page.waitForSelector("#app-shell");
   await shot("launcher");
+  if (process.env.POLLUX_TEST_NVIM) {
+    await page.click("#app-neovim");
+    const nv = page.locator(".nv");
+    const mode = nv.locator(".nvMode");
+    await nv.getByText("normal", { exact: true }).waitFor();
+    const target = dir + "/touch test.txt";
+    writeFileSync(target, "second line\n");
+    await nv.getByRole("button", { name: "Browse host files" }).click();
+    await nv.getByRole("button", { name: "touch test.txt" }).click();
+    await nv.getByText("touch test.txt", { exact: true }).first().waitFor();
+    await nv.getByRole("button", { name: "Insert mode" }).click();
+    await nv.getByText("insert", { exact: true }).waitFor();
+    await page.keyboard.type("Pollux");
+    await nv.getByRole("button", { name: "Enter", exact: true }).click();
+    await nv.getByRole("button", { name: "Escape" }).click();
+    await nv.getByText("normal", { exact: true }).waitFor();
+    await nv.getByRole("button", { name: "Save file" }).click();
+    await nv.getByText("Saved " + target, { exact: true }).waitFor();
+    assert.equal(readFileSync(target, "utf8"), "Pollux\nsecond line\n");
+    await nv.locator(".nvGrid").tap({ position: { x: 38, y: 30 } });
+    await nv.getByRole("button", { name: "Insert mode" }).tap();
+    await nv.getByText("insert", { exact: true }).waitFor();
+    await page.keyboard.insertText("Ω");
+    await nv.getByRole("button", { name: "Escape" }).tap();
+    await nv.getByText("normal", { exact: true }).waitFor();
+    await page.waitForSelector('.nv [title*="Unsaved"]');
+    const shellPID = () =>
+      execFileSync(
+        tmux,
+        ["display-message", "-t", "relay:", "-p", "#{pane_pid}"],
+        { env, encoding: "utf8" },
+      ).trim();
+    const original = shellPID();
+    assert.match(original, /^\d+$/);
+    await page.click("#detach");
+    const stopped = once(bridge, "exit");
+    bridge.kill();
+    await stopped;
+    await startBridge();
+    await connect();
+    await page.click("#app-neovim");
+    assert.equal(shellPID(), original);
+    await nv.getByText("normal", { exact: true }).waitFor();
+    await page.waitForSelector('.nv [title*="Unsaved"]');
+    await nv.getByRole("button", { name: "Save file" }).tap();
+    await page.waitForFunction(
+      () => !document.querySelector('.nv [title*="Unsaved"]'),
+    );
+    assert.equal(readFileSync(target, "utf8"), "Pollux\nΩsecond line\n");
+    await page.setViewportSize({ width: 375, height: 420 });
+    await page.waitForFunction(
+      () => document.querySelector(".nvGrid").clientHeight < 270,
+    );
+    await shot("neovim-short");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(
+      () => document.querySelector(".nvGrid").clientHeight > 400,
+    );
+    await shot("neovim");
+    await page.click("#home");
+    await page.click("#app-neovim");
+    assert.equal(await mode.textContent(), "normal");
+    await nv.getByRole("button", { name: "Command", exact: true }).tap();
+    await page.keyboard.type("qa");
+    await nv.getByRole("button", { name: "Enter", exact: true }).tap();
+    await nv.getByText("Offline", { exact: true }).waitFor();
+    await nv.getByRole("button", { name: "Restart Neovim" }).tap();
+    await nv.getByText("normal", { exact: true }).waitFor();
+    await page.click("#home");
+    console.log(
+      "Shell PID and unsaved Neovim edit survived disconnect and bridge restart",
+    );
+  }
   if (process.env.POLLUX_TEST_PYTHON) {
     await page.click("#app-jupyter");
     await page.selectOption("#apps select", "python3");
@@ -641,6 +730,12 @@ exec /bin/sh "$@"
   bridge?.kill();
   try {
     execFileSync("tmux", ["kill-server"], { env, stdio: "ignore" });
+  } catch {}
+  try {
+    execFileSync("tmux", ["-L", "pollux-nvim", "kill-server"], {
+      env,
+      stdio: "ignore",
+    });
   } catch {}
   try {
     execFileSync("tmux", ["-L", "relay-codex", "kill-server"], {

@@ -180,6 +180,7 @@ func run(m js.Value) error {
 	}
 	send("connected", backend)
 	var rpc chan string
+	var editor editorStream
 	defer func() {
 		if rpc != nil {
 			close(rpc)
@@ -194,7 +195,10 @@ func run(m js.Value) error {
 		case msg := <-messages:
 			switch msg.Get("kind").String() {
 			case "tool":
-				startTool(client, msg.Get("value").String())
+				data := msg.Get("value").String()
+				if !editor.handle(client, data) {
+					startTool(client, data)
+				}
 			case "request":
 				if rpc == nil {
 					rpc = make(chan string, 64)

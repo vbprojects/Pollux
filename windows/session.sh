@@ -15,6 +15,7 @@ case ${SSH_ORIGINAL_COMMAND:-} in
     ;;
   relay-apps)
     # Use pipes between Cygwin SSH sockets and native Windows standard handles.
+    export POLLUX_CYGWIN=1
     cat | "$dir/bin/pollux-apps.exe" | cat
     ;;
   relay-codex)

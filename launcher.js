@@ -1,3 +1,4 @@
+import { createEditor } from "./editor.js";
 // App definitions and actions ship with the PWA. Remote values are data only.
 const registry = [
   {
@@ -13,6 +14,13 @@ const registry = [
     detail: "Live terminal",
     path: "M4 6l6 6-6 6m9 0h7",
     color: "#72ddbe",
+  },
+  {
+    id: "neovim",
+    label: "Neovim",
+    detail: "Edit files on host",
+    color: "#9fddaa",
+    path: "M4 20V4l5 4 11 12V4l-4 3v5M4 4l4 5v8z",
   },
   {
     id: "tmux",
@@ -137,7 +145,7 @@ function updates(api, data) {
             confirm(
               "Restart Pollux to apply " +
                 Pending +
-                "? All clients will disconnect and terminal sessions may end. Reload and sign in again after the restart.",
+                "? All clients will disconnect. Reopen Shell or Neovim to resume your work. Reload and sign in again after the restart.",
             )
           ) {
             request("update.restart", { target: Pending });
@@ -296,7 +304,7 @@ export function createLauncher(send, activate, native = false) {
     .filter((app) => native || app.id !== "updates")
     .map((app) =>
       native && app.id === "tmux"
-        ? { ...app, label: "Terminals", detail: "PowerShell windows" }
+        ? { ...app, label: "Terminals", detail: "psmux windows" }
         : app,
     );
 
@@ -304,6 +312,7 @@ export function createLauncher(send, activate, native = false) {
     session = $("#session"),
     pending = new Map(),
     views = new Map();
+  let editor;
   let seq = 0,
     current,
     restarting = false,
@@ -320,7 +329,12 @@ export function createLauncher(send, activate, native = false) {
     });
   }
   function receive(value) {
-    const { ID, Body, Error: problem } = JSON.parse(value),
+    const result = JSON.parse(value);
+    if (result.editor) {
+      editor?.receive(result.editor);
+      return;
+    }
+    const { ID, Body, Error: problem } = result,
       job = pending.get(ID);
     if (!job) return;
     clearTimeout(job.timer);
@@ -415,6 +429,10 @@ export function createLauncher(send, activate, native = false) {
     $("#mode").textContent = id === "shell" ? "Chat" : "Terminal";
     root.hidden = !deck;
     if (id === "tmux" || id === "updates") views.delete(id);
+    if (id === "neovim" && !editor) {
+      editor = createEditor(send);
+      views.set(id, editor.view);
+    }
     if (app?.render && !views.has(id)) views.set(id, panel(app));
     root.replaceChildren(views.get(id) ?? home);
     root.scrollTop = 0;
@@ -438,6 +456,7 @@ export function createLauncher(send, activate, native = false) {
         job.reject(Error("Disconnected"));
       }
       pending.clear();
+      editor?.dispose();
       views.clear();
       root.replaceChildren();
       root.hidden = true;

@@ -101,16 +101,14 @@
             </div>
             <details id="openSSH">
               <summary>Security key options &amp; OpenSSH</summary>
-              <label class="keyMode"><input id="nonResident" type="checkbox" /> Set up without resident storage</label>
-              <small>By default Pollux prefers a discoverable key. Keep the full public line, including any pollux-id, on the desktop.</small>
-              <label class="keyMode"><input id="discoverableOnly" type="checkbox" /> Search the key directly</label>
-              <small>Use this for an older discoverable key when the desktop also has non-discoverable keys.</small>
+              <label class="keyMode"><input id="discoverableOnly" type="checkbox" autocomplete="off" /> Use a discoverable credential</label>
+              <small>Optional. Store a new credential on the Titan or search it directly for an existing one.</small>
               <label for="existingPublic">Existing Pollux public key</label>
               <textarea id="existingPublic" rows="2" maxlength="4096" autocapitalize="none" autocomplete="off" spellcheck="false" placeholder="Paste the public line from authorized_keys"></textarea>
               <small>Leave blank on native Windows. For OpenSSH, scan an updated pairing QR or paste the complete public line.</small>
             </details>
             <aside hidden>
-              <label for="pub">Add to the desktop’s authorized_keys</label
+              <label for="pub">Add this entire line to the desktop’s authorized_keys</label
               ><textarea id="pub" readonly rows="3"></textarea
               ><button type="button" id="copy">Copy public key</button>
             </aside>
@@ -146,13 +144,13 @@
         </li>
         <li>
           For first-time setup, choose Set up Titan. Choose Security Key and
-          enter your FIDO2 key PIN. To avoid resident storage, select that option before setup. Append the entire public key line to the file
+          enter your FIDO2 key PIN. Copy the full public line, including any pollux-id, to the file
           printed by setup. For OpenSSH, use
           <code>~/.ssh/authorized_keys</code>Keep the file private.
         </li>
         <li>
           On another device, open the same Pollux hostname, verify your
-          desktop and choose Use existing Titan. Select Pollux SSH on the key.
+          desktop and choose Use existing Titan. Follow your security key prompt.
           Native Windows sends credential IDs automatically. For OpenSSH, scan a new pairing QR or paste the complete public line under Security key options &amp; OpenSSH.
           Older browser-bound credentials need one new setup.
         </li>

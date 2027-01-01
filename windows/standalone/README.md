@@ -2,14 +2,27 @@
 
 Extract the entire folder to a private directory. Use regular PowerShell as the Windows user who will own the sessions. Review the unsigned files before running them. No administrator access, Cygwin, WSL or OpenSSH service is required.
 
-1. Run `.\Pollux.ps1 -Install -Deps`. Omit `-Deps` to skip the optional native Codex download. You can supply `-CodexExe C:\Tools\codex.exe` during setup. Sign in with the printed Codex login command.
+1. Run `.\Pollux.ps1 -Install -Deps`. Omit `-Deps` to skip the optional Neovim and Codex downloads. Pollux uses psmux on PATH or installs a checksum-verified psmux 3.4.0 on setup or first startup after upgrading. Portable tools live under `%LOCALAPPDATA%\Pollux`, outside versioned releases. You can supply `-CodexExe C:\Tools\codex.exe` during setup. Sign in with the printed Codex login command.
 2. Run `.\Pollux.ps1` and leave it running. Open the printed URL. Choose **Pair with QR code** and scan the startup image.
 3. Choose **Set up Titan** once. For a previously authorized Titan, choose **Use existing Titan** and skip copying the key. For initial setup, copy the entire **Public key** line into the printed file under `%LOCALAPPDATA%\Pollux\Windows\authorized_keys`, one per line, UTF-8 without BOM. Keep the directory private. A new host requires its own verified fingerprint and key file.
-4. Connect and touch the key. Use **Terminals** for PowerShell windows and **Codex** for chat. Use Windows project paths. Type `exit` to close a shell. The most recent terminal attachment controls the desktop. Up to twelve windows survive browser disconnects with up to 256 KiB of recent output each. Replaying output may not reconstruct every interactive program's screen. Stop the host with Ctrl+C. Host restarts, sign-out or reboot can end sessions.
+4. Connect and touch the key. Use **Terminals** for PowerShell windows and **Codex** for chat. Use Windows project paths. Type `exit` to close a shell. psmux owns the shared `relay` session. Stop Pollux with Ctrl+C and restart it as the same Windows user to reattach. All clients share the active window. Save and exit any shells from older versions before upgrading to psmux for the first time.
 
-The bridge listens on Windows loopback port 8791. Its private SSH server uses loopback port 2222 (override with `-SshPort`). This is a Pollux-specific SSH server. It uses an SSH keyboard-interactive WebAuthn assertion, checks the configured origin and reads only the public key from Pollux key lines. It does not run authorized_keys commands. A registered key grants full user privileges. Remove that line and restart the host to revoke active access. Never run as administrator.
+The bridge listens on Windows loopback port 8791. Its private SSH server uses loopback port 2222 (override with `-SshPort`). This is a Pollux-specific SSH server. It uses an SSH keyboard-interactive WebAuthn assertion, checks the configured origin and reads the public key, restrictions and optional credential ID from Pollux key lines. It does not run authorized_keys commands. A registered key grants full user privileges. Remove that line and restart the host to revoke active access. Never run as administrator.
 
 For phones, proxy a private HTTPS hostname with WebSocket support to 127.0.0.1:8791, preserving Host. Use `.\Pollux.ps1 -PrivateHost desktop.example.ts.net`. Only add `-Pages` if you trust all code on the shared vbprojects.github.io origin. A different origin requires its own WebAuthn registration.
+
+## Neovim over SSH
+
+Use the current PWA and host helper together. Existing keys that support `relay-apps` work unchanged. Install Neovim 0.10+ with `bash setup.sh --deps` or `.\Pollux.ps1 -Install -Deps`. Restart Pollux after installation.
+
+1. Sign in and open **Desktop apps → Neovim**. Choose **Files** to browse from the host home folder. Enter a file path to open or create a file. A trailing separator opens a folder. Large folders show up to 500 entries.
+2. Tap to place the cursor, swipe vertically to scroll, or hold and drag to select. Use **Insert** to type, **Esc** to return to normal mode and **Save** to write. Saving an unnamed buffer opens a file picker. The keyboard icon shows or dismisses the mobile keyboard.
+3. Scroll the upper toolbar sideways for search, commands, undo, redo, yank, put, buffer controls and clipboard paste. **Ctrl** modifies the next letter. Hardware keyboards support Vim keys and Ctrl/Cmd+S. Clipboard paste requires browser permission.
+4. Reopen **Neovim** after a disconnect, reload or Pollux server restart to resume the same buffers. Use `:qa` to quit after saving. Choose **Retry** to start a new session.
+
+Shell and Neovim run separately under tmux on Ubuntu and macOS or psmux on native Windows. All clients signed in to the same desktop account share the editor and can see and change unsaved work. Stopping Pollux or revoking a key leaves the programs running. Save regularly. Unsaved state lives in memory and can be lost on logout, reboot, process failure or a multiplexer shutdown.
+
+Pollux starts headless Neovim in a detached `pollux-nvim` session. The helper connects through a private Unix socket or a local Windows named pipe and carries MessagePack RPC over SSH. The browser draws Neovim's external line grid. Neovim opens no TCP listener. User plugins, swap files and persistent command history are disabled. File access and Vim commands run with the desktop user's privileges. The file picker is not a sandbox.
 
 ## Automatic updates
 
@@ -19,7 +32,7 @@ Automatic updates are enabled by default. The launcher checks the latest stable 
 
 After SSH sign-in, open **Desktop apps → Updates** and select **Check for updates**. If a release is available, choose **Stage update**. The host keeps working after you disconnect. Reopen Updates to see the result. Manual checks and staging work even when automatic checks are disabled. A staged release waits for the next restart.
 
-**Restart and apply** is available on native Windows hosts running v0.4.2 or later. Confirm the staged version to restart Pollux with its existing settings. This disconnects all clients and can end terminal sessions. Save your work first. Wait for startup, reload the PWA, sign in again and check the running version in Updates. Windows stays running. A failed startup triggers the usual rollback attempt.
+**Restart and apply** is available on native Windows hosts running v0.4.2 or later. Confirm the staged version to restart Pollux with its existing settings. This disconnects all clients. PowerShell and Neovim sessions created by psmux stay running. Save your work first. Wait for startup, reload the PWA, sign in again and check the running version in Updates. Windows stays running. A failed startup triggers the usual rollback attempt.
 
 Funnel restarts require the same fixed PIN that was configured when Pollux started. A temporary code would rotate and leave the new code on the desktop. If needed, configure the PIN and restart locally once. Hosts running v0.4.0 or v0.4.1 need one ordinary restart to activate this feature.
 
@@ -60,11 +73,11 @@ Console alerts report bans and access events. The private local log at `%LOCALAP
 ## Use one Titan across browsers
 
 1. **Choose a stable hostname.** Open the same HTTPS hostname on every device. The Pages site, a Tailscale hostname and localhost have separate WebAuthn registrations. A USB-C connector alone does not guarantee support. You need a FIDO2 key with ES256 and a PIN or other user verification. Resident storage is optional.
-2. **Once per hostname**, choose **Set up Titan**, select the physical security key and complete verification. Append the complete public line, including `verify-required`, to the desktop account's authorized keys. Upgrade the native Windows host first. Versions through v0.2.0 do not support this sign-in method.
-3. **On each additional device**, open the same Pollux hostname, pair the desktop, verify its fingerprint and choose **Use existing Titan**. The native Windows host sends credential IDs through SSH automatically. Complete verification on the Titan. If the desktop also has older discoverable credentials, choose **Security key options & OpenSSH → Search the key directly** to use one of those instead.
+2. **First device** — Choose **Set up Titan**, verify with the key and add the entire public line to the desktop's authorized keys. Keep `verify-required` and any `pollux-id=` comment intact.
+3. **Other devices** — Pair the same desktop, verify its fingerprint and choose **Use existing Titan**. Native Windows v0.4.3 and later send credential IDs automatically over SSH.
 4. **OpenSSH** needs the public key before signing. Run `bash setup.sh --pair` again after authorization. With one matching entry, the new QR includes the public key and its credential ID if present. If several entries match or the details do not fit, paste the complete public line under **Security key options & OpenSSH**. Never paste private key material.
 
-**Non-discoverable keys** — To avoid resident storage, check **Set up without resident storage** under **Security key options & OpenSSH** before choosing **Set up Titan**. Pollux otherwise prefers a discoverable credential. Install the full public line once, including the `pollux-id=` comment when present. The private key stays on the Titan. Pollux does not verify manufacturer attestation.
+**Key storage** — Pollux requests a non-discoverable credential by default. The browser and authenticator make the final storage decision. To request resident storage or select an older discoverable key directly, choose **Security key options & OpenSSH → Use a discoverable credential**. Pollux does not verify manufacturer attestation.
 
 **Credential ID privacy** — Windows v0.4.3 and later send up to 16 distinct IDs for authorized, verification-required keys matching the sign-in hostname. The IDs are stable identifiers, visible before user authentication to clients that can reach SSH and supply the correct Windows username. They cannot sign in by themselves. Only use trusted networks or the protected Funnel entry point. Removing the corresponding public line revokes access.
 

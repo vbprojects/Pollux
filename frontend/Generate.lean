@@ -17,7 +17,7 @@ def profileLabel : Profile → String
 
 def message : Cmd → String
   | .enroll => "Insert or tap your Titan security key."
-  | .registered => "Install the public key on your desktop before connecting."
+  | .registered => "Copy the full line to authorized_keys on your desktop, then connect."
   | .openVault | .protect => "Verify with your device passkey."
   | .saved => "Profile encrypted. Use Lock when you step away."
   | .launch => "Checking desktop identity…"
@@ -91,7 +91,7 @@ def config : Json := json% {
       hints:["security-key"], extensions:{credProps:true},
       pubKeyCredParams:[{type:"public-key",alg: -7}],
       authenticatorSelection:{authenticatorAttachment:"cross-platform",
-        residentKey:"preferred",requireResidentKey:false,userVerification:"required"}
+        residentKey:"discouraged",requireResidentKey:false,userVerification:"required"}
     },
     algorithm:{name:"ECDSA",namedCurve:"P-256"},
     residentLine: $(keyLine.replace (" " ++ sshType ++ " ") (",verify-required " ++ sshType ++ " ")),

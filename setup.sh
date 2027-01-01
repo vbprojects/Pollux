@@ -10,7 +10,7 @@ Usage: bash setup.sh [--deps] [--enable-ssh] [--start] [connection options]
        bash setup.sh --check
 
   --apps-only    Install the bundled WSL app helper for a Windows bridge
-  --deps         Install missing runtime dependencies and Codex CLI
+  --deps         Install tmux, Neovim, runtime dependencies and Codex CLI
                  with apt + a pinned CLI on Ubuntu or Homebrew on macOS.
   --enable-ssh   Install and start OpenSSH server on Ubuntu. This can expose
                  SSH to the network. On macOS enable Remote Login in Settings.
@@ -76,8 +76,15 @@ if [[ $os == macos && $(sysctl -in sysctl.proc_translated 2>/dev/null || true) =
 fi
 target=$os-$arch
 printf 'Pollux host • %s • %s\n' "$target" "$(id -un)"
+editor=$base/nvim-0.11.5/bin/nvim
+has_editor() {
+  local exe=nvim
+  if [[ -x $editor ]]; then exe=$editor; fi
+  "$exe" --version 2>/dev/null | awk 'NR==1 {split($2, v, "."); sub(/^v/, "", v[1]); ok=(v[1]+0>0 || v[2]+0>=10)} END {exit !ok}'
+}
 diagnose() {
   local missing=0 fp
+  if has_editor; then echo "Neovim 0.10+ available"; else warn "Missing Neovim 0.10+. Run setup with --deps for the editor."; fi
   if command -v tmux >/dev/null; then tmux -V; else warn "Missing tmux. Run setup with --deps."; missing=1; fi
   if command -v codex >/dev/null && codex app-server proxy --help >/dev/null 2>&1; then
     codex --version
@@ -121,7 +128,7 @@ fi
 download=0
 if [[ ! -x $src/lean-http/pollux-apps || ! -x $src/lean-http/relay-http || ! -f $src/public/ssh.wasm ]]; then download=1; fi
 if [[ $os == macos && $download == 1 ]]; then
-  die "macOS builds are paused. For private use, extract the macOS archive from https://github.com/vbprojects/Pollux/releases/tag/v0.1.0 and run its included setup.sh."
+  die "macOS builds are paused. Build the current PWA, pollux-apps and relay-http from source before running setup.sh."
 fi
 ((EUID != 0)) || die "Run as the desktop user, without sudo. The installer asks for sudo when necessary."
 if ((enable)) && [[ $os == macos ]]; then die "Use macOS System Settings > General > Sharing > Remote Login."; fi
@@ -148,6 +155,16 @@ if [[ $os == linux ]] && ((deps || enable)); then
   sudo apt-get update
   if ((deps)); then
     sudo apt-get install -y ca-certificates curl openssh-client tmux openssl
+    if ! has_editor; then
+      hash=b2f91117be5b5ea39edd7297156dc2a4a8df4add6c95a90809a8df19e7ab6f52
+      if [[ $arch == arm64 ]]; then hash=ea4f9a31b11cc1477ff014aebb7b207684e7280f94ffa97abdab6cacd9b98519; fi
+      [[ ! -e $base/nvim-0.11.5 && ! -L $base/nvim-0.11.5 ]] || die "Review existing $base/nvim-0.11.5"
+      fetch "https://github.com/neovim/neovim/releases/download/v0.11.5/nvim-linux-$arch.tar.gz" "$tmp/nvim.tar.gz"
+      verify "$hash" "$tmp/nvim.tar.gz"
+      tar -xzf "$tmp/nvim.tar.gz" -C "$tmp"
+      mv "$tmp/nvim-linux-$arch" "$base/nvim-0.11.5"
+      has_editor || die "Unable to start Neovim"
+    fi
     if ! command -v codex >/dev/null; then
       if [[ $arch == arm64 ]]; then
         cpu=aarch64; hash=4ed8e88d543f90fb5d695303f739f3ec50a515cf1d8cf04f6c24e3d5c9b7409c
@@ -169,6 +186,7 @@ if [[ $os == linux ]] && ((deps || enable)); then
 elif [[ $os == macos ]] && ((deps)); then
   command -v brew >/dev/null || die "Install Homebrew from https://brew.sh first."
   for pkg in openssl@3 tmux; do brew list --versions "$pkg" >/dev/null || brew install "$pkg"; done
+  has_editor || brew install neovim
   command -v codex >/dev/null || brew install --cask codex
 fi
 install_helper() {

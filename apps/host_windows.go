@@ -240,7 +240,6 @@ func serveSSH(conn net.Conn, conf *ssh.ServerConfig) {
 	conn.SetDeadline(time.Time{})
 	go ssh.DiscardRequests(global)
 	slots := make(chan struct{}, 6)
-	view := &viewer{}
 	for next := range channels {
 		if next.ChannelType() != "session" {
 			next.Reject(ssh.Prohibited, "session only")
@@ -248,14 +247,14 @@ func serveSSH(conn net.Conn, conf *ssh.ServerConfig) {
 		}
 		select {
 		case slots <- struct{}{}:
-			go func() { defer func() { <-slots }(); serveChannel(next, view) }()
+			go func() { defer func() { <-slots }(); serveChannel(next) }()
 		default:
 			next.Reject(ssh.ResourceShortage, "session limit")
 		}
 	}
 }
 
-func serveChannel(next ssh.NewChannel, v *viewer) {
+func serveChannel(next ssh.NewChannel) {
 	ch, reqs, err := next.Accept()
 	if err != nil {
 		return
@@ -278,29 +277,15 @@ func serveChannel(next ssh.NewChannel, v *viewer) {
 		}
 		switch cmd.Command {
 		case "tmux new-session -A -s relay":
-			if pty.Term == "" || !desk.attach(v, pty.Cols, pty.Rows) {
+			if pty.Term == "" {
 				req.Reply(false, nil)
 				return
 			}
-			req.Reply(true, nil)
-			go func() {
-				for r := range reqs {
-					var size struct{ Cols, Rows, X, Y uint32 }
-					ok := r.Type == "window-change" && ssh.Unmarshal(r.Payload, &size) == nil
-					if ok {
-						desk.resize(v, size.Cols, size.Rows)
-					}
-					r.Reply(ok, nil)
-				}
-			}()
-			desk.interact(v, ch)
+			attachTerminal(ch, req, reqs, pty.Cols, pty.Rows)
 		case "relay-apps":
 			req.Reply(true, nil)
 			go ssh.DiscardRequests(reqs)
 			serveApp(ch, ch, func(r request) (any, error) {
-				if strings.HasPrefix(r.Action, "tmux.") {
-					return desk.action(v, r)
-				}
 				if strings.HasPrefix(r.Action, "update.") {
 					return updates.action(r)
 				}

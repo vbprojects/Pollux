@@ -4,7 +4,7 @@
 
 [Standalone Windows x64 ZIP](https://github.com/vbprojects/Pollux/releases/latest/download/pollux-windows-native-x86_64.zip) · [Checksums](https://github.com/vbprojects/Pollux/releases/latest/download/SHA256SUMS) · [Windows setup](windows/standalone/README.md)
 
-Extract the ZIP and open regular PowerShell in the Pollux folder. Run `.\Pollux.ps1 -Install -Deps`, follow the printed Codex login instructions, then run `.\Pollux.ps1`. Open the printed URL and scan the startup QR using **Pair with QR code**. The embedded SSH endpoint and PowerShell terminals use Windows directly. No Cygwin, WSL or OpenSSH service is needed.
+Extract the ZIP and open regular PowerShell in the Pollux folder. Run `.\Pollux.ps1 -Install -Deps`, follow the printed Codex login instructions, then run `.\Pollux.ps1`. Open the printed URL and scan the startup QR using **Pair with QR code**. The embedded SSH endpoint connects to PowerShell through psmux. Setup downloads a checksum-verified copy of psmux if missing. With `-Deps`, it also installs missing Neovim and Codex tools. No Cygwin, WSL or OpenSSH service is needed.
 
 The [compatibility ZIP](https://github.com/vbprojects/Pollux/releases/latest/download/pollux-windows-x86_64.zip) retains the [Cygwin and WSL backends](windows/README.md).
 
@@ -23,11 +23,11 @@ For optional public access, see [Windows Funnel setup and security controls](win
 ## Use one Titan across browsers
 
 1. **Choose a stable hostname.** Open the same HTTPS hostname on every device. The Pages site, a Tailscale hostname and localhost have separate WebAuthn registrations. A USB-C connector alone does not guarantee support. You need a FIDO2 key with ES256 and a PIN or other user verification. Resident storage is optional.
-2. **Once per hostname**, choose **Set up Titan**, select the physical security key and complete verification. Append the complete public line, including `verify-required`, to the desktop account's authorized keys. Upgrade the native Windows host first. Versions through v0.2.0 do not support this sign-in method.
-3. **On each additional device**, open the same Pollux hostname, pair the desktop, verify its fingerprint and choose **Use existing Titan**. The native Windows host sends credential IDs through SSH automatically. Complete verification on the Titan. If the desktop also has older discoverable credentials, choose **Security key options & OpenSSH → Search the key directly** to use one of those instead.
+2. **First device** — Choose **Set up Titan**, verify with the key and add the entire public line to the desktop's authorized keys. Keep `verify-required` and any `pollux-id=` comment intact.
+3. **Other devices** — Pair the same desktop, verify its fingerprint and choose **Use existing Titan**. Native Windows v0.4.3 and later send credential IDs automatically over SSH.
 4. **OpenSSH** needs the public key before signing. Run `bash setup.sh --pair` again after authorization. With one matching entry, the new QR includes the public key and its credential ID if present. If several entries match or the details do not fit, paste the complete public line under **Security key options & OpenSSH**. Never paste private key material.
 
-**Non-discoverable keys** — To avoid resident storage, check **Set up without resident storage** under **Security key options & OpenSSH** before choosing **Set up Titan**. Pollux otherwise prefers a discoverable credential. Install the full public line once, including the `pollux-id=` comment when present. The private key stays on the Titan. Pollux does not verify manufacturer attestation.
+**Key storage** — Pollux requests a non-discoverable credential by default. The browser and authenticator make the final storage decision. To request resident storage or select an older discoverable key directly, choose **Security key options & OpenSSH → Use a discoverable credential**. Pollux does not verify manufacturer attestation.
 
 **Credential ID privacy** — Windows v0.4.3 and later send up to 16 distinct IDs for authorized, verification-required keys matching the sign-in hostname. The IDs are stable identifiers, visible before user authentication to clients that can reach SSH and supply the correct Windows username. They cannot sign in by themselves. Only use trusted networks or the protected Funnel entry point. Removing the corresponding public line revokes access.
 
@@ -45,7 +45,7 @@ Registration and SSH authorization are required once per site and host account. 
 
 ## Set up Ubuntu or macOS
 
-**macOS builds are paused.** For Apple Silicon or Intel, download the matching archive and checksums from [v0.1.0](https://github.com/vbprojects/Pollux/releases/tag/v0.1.0), extract it and run the included setup script. That release predates the Funnel security changes. Keep it private. The standalone download script below is for Ubuntu.
+**macOS release builds are paused.** To use the current code on a Mac, install Homebrew OpenSSL 3, Go, Node, Python 3 and the Lean version in `lean-http/lean-toolchain`. From a checkout run `npm ci && npm run build && go build -o lean-http/pollux-apps ./apps && bash lean-http/build.sh`, then `bash setup.sh --deps`. The standalone download script below is for Ubuntu.
 
 [Download setup.sh](https://vbprojects.github.io/Pollux/setup.sh) · [Open the PWA](https://vbprojects.github.io/Pollux/) · [GitHub Actions builds](https://github.com/vbprojects/Pollux/actions/workflows/publish.yml)
 
@@ -59,8 +59,8 @@ bash pollux-setup.sh --deps
 
 The installer chooses the native package, checks its SHA-256 against the published manifest and creates `~/.local/bin/pollux`. The checksum detects mismatched downloads. You still need to trust the publisher. If you already extracted an Actions package, use the included `bash setup.sh --deps` inside its pollux directory to use those binaries. Omit `--deps` to skip package installs.
 
-* **Ubuntu** — `--deps` uses apt and installs a pinned Codex CLI in `~/.local/bin` if missing. If you need an SSH server, review your network and firewall first. Run `bash pollux-setup.sh --enable-ssh` to install and start OpenSSH. This can expose an SSH listener to your network. The flag does not edit sshd_config.
-* **macOS** — `--deps` uses Homebrew for OpenSSL 3, tmux and a missing Codex CLI. Enable **System Settings → General → Sharing → Remote Login** for your account. The host is built by GitHub Actions without Apple notarization. Review Gatekeeper prompts before running it.
+* **Ubuntu** — `--deps` installs tmux via apt, a verified private Neovim 0.11.5 if needed and a pinned Codex CLI in `~/.local/bin` if missing. If you need an SSH server, review your network and firewall first. Run `bash pollux-setup.sh --enable-ssh` to install and start OpenSSH. This can expose an SSH listener to your network. The flag does not edit sshd_config.
+* **macOS** — `--deps` uses Homebrew for OpenSSL 3, tmux, Neovim and a missing Codex CLI. Enable **System Settings → General → Sharing → Remote Login** for your account.
 
 Sign in with `codex login` as the SSH user. If the installer added the Linux CLI and your shell cannot find it, use `~/.local/bin/codex login`. Check readiness and start the bridge in the foreground.
 
@@ -108,16 +108,29 @@ Open http://localhost:8787 on the desktop for a local test. PORT changes the lis
 
 ## Desktop apps over SSH
 
-After login, select an app. **Apps** returns to the launcher. Shell attaches to tmux on connection and Codex connects on first use. Both stay connected while you switch views. Use **Refresh** for a current snapshot in other panels. Unsaved drafts disappear on disconnect.
+After login, select an app. **Apps** returns to the launcher. Shell attaches to the shared `relay` session on connection and Codex connects on first use. Both stay connected while you switch views. Use **Refresh** for a current snapshot in other panels. Unsent chat and Notes drafts disappear on disconnect.
 
 * **tmux** lists windows in the relay session, shows pane counts and opens or creates windows in Shell.
 * **NVIDIA** reads utilization, temperature and memory from nvidia-smi CSV. **Tailscale** reads local and peer status from tailscale status --json. Both require their CLI on the SSH PATH. Neither changes settings.
-* **Notes** edits one UTF-8 scratchpad up to 64 KiB at `~/.local/share/pollux/notes.txt`. Saves check the previous revision. The host file is plaintext. Use Vim in Shell for general editing.
+* **Notes** edits one UTF-8 scratchpad up to 64 KiB at `~/.local/share/pollux/notes.txt`. Saves check the previous revision. The host file is plaintext. Use the Neovim app for general editing.
 * **Jupyter** discovers installed kernels and runs one cell in a fresh kernel per tap. Use a trusted Python 3 environment where `python3 -I -c 'import jupyter_client'` works on the SSH PATH and install a kernel such as ipykernel. Isolated mode skips user site packages. Output is text only. The helper limits the whole command to 25 seconds. Code and installed kernels run with your account privileges. Closing the page does not undo side effects.
 
-**Upgrade** by rerunning the latest setup script and replacing just your existing Pollux authorized_keys line using **Public key** after unlocking. The installer includes `~/.local/bin/pollux-apps`. For development, build it with `go build -o ~/.local/bin/pollux-apps ./apps` from the repository. The helper runs once per exact `relay-apps` SSH request, with no daemon or new public listener. Allow up to five SSH sessions per connection for the terminal, Codex and three concurrent requests.
+**Upgrade** by rerunning the latest setup script and replacing just your existing Pollux authorized_keys line using **Public key** after unlocking. The installer includes `~/.local/bin/pollux-apps`. For development, build it with `go build -o ~/.local/bin/pollux-apps ./apps` from the repository. The helper runs once per exact `relay-apps` SSH request, with no daemon or new public listener. Allow up to six SSH sessions per connection for the terminal, Codex, Neovim and three concurrent requests.
 
 Each panel has a local definition in launcher.js and uses fixed actions in apps/main.go. Pass values over JSON stdin, keep executable arguments separate from data and render replies as text. Never infer authorization from terminal output. The Lean controller checks connection state before dispatch. The Go helper, Python kernel adapter and browser rendering are outside those proofs. Anyone controlling the live page can operate the shell. Use a dedicated trusted HTTPS origin, a non-admin SSH account and trusted PATH entries. Use separate accounts or OS sandboxing for real privilege separation.
+
+## Neovim over SSH
+
+Use the current PWA and host helper together. Existing keys that support `relay-apps` work unchanged. Install Neovim 0.10+ with `bash setup.sh --deps` or `.\Pollux.ps1 -Install -Deps`. Restart Pollux after installation.
+
+1. Sign in and open **Desktop apps → Neovim**. Choose **Files** to browse from the host home folder. Enter a file path to open or create a file. A trailing separator opens a folder. Large folders show up to 500 entries.
+2. Tap to place the cursor, swipe vertically to scroll, or hold and drag to select. Use **Insert** to type, **Esc** to return to normal mode and **Save** to write. Saving an unnamed buffer opens a file picker. The keyboard icon shows or dismisses the mobile keyboard.
+3. Scroll the upper toolbar sideways for search, commands, undo, redo, yank, put, buffer controls and clipboard paste. **Ctrl** modifies the next letter. Hardware keyboards support Vim keys and Ctrl/Cmd+S. Clipboard paste requires browser permission.
+4. Reopen **Neovim** after a disconnect, reload or Pollux server restart to resume the same buffers. Use `:qa` to quit after saving. Choose **Retry** to start a new session.
+
+Shell and Neovim run separately under tmux on Ubuntu and macOS or psmux on native Windows. All clients signed in to the same desktop account share the editor and can see and change unsaved work. Stopping Pollux or revoking a key leaves the programs running. Save regularly. Unsaved state lives in memory and can be lost on logout, reboot, process failure or a multiplexer shutdown.
+
+Pollux starts headless Neovim in a detached `pollux-nvim` session. The helper connects through a private Unix socket or a local Windows named pipe and carries MessagePack RPC over SSH. The browser draws Neovim's external line grid. Neovim opens no TCP listener. User plugins, swap files and persistent command history are disabled. File access and Vim commands run with the desktop user's privileges. The file picker is not a sandbox.
 
 ## Codex sessions and chat
 
